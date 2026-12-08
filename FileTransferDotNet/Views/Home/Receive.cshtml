@@ -1,0 +1,77 @@
+@{
+    ViewData["Title"] = "接收文件";
+}
+
+<div class="page-heading">
+    <h1>接收文件</h1>
+    <p>输入对方提供的取件码，等待对方在线后 P2P 直连接收</p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header p-0">
+                <ul class="nav nav-tabs nav-fill" id="transferTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link py-3 fw-bold" id="send-tab" asp-action="Send" role="tab">
+                            <i class="bi bi-upload me-2"></i>发送文件
+                        </a>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-3 fw-bold" id="receive-tab" data-bs-toggle="tab" data-bs-target="#receive-pane" type="button" role="tab" aria-controls="receive-pane" aria-selected="true">
+                            <i class="bi bi-download me-2"></i>接收文件
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body p-4">
+                <div class="tab-content" id="transferTabContent">
+                    <div class="tab-pane fade show active" id="receive-pane" role="tabpanel" aria-labelledby="receive-tab">
+                        <div class="mb-4">
+                            <label class="form-label fw-bold" for="receiveCode">请输入取件码</label>
+                            <div class="input-group input-group-lg">
+                                <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                                <input type="text" class="form-control text-uppercase" id="receiveCode" maxlength="6"
+                                       inputmode="text" autocapitalize="characters" enterkeyhint="go"
+                                       autocomplete="off" spellcheck="false" placeholder="输入 6 位取件码" value="@ViewBag.Code">
+                            </div>
+                        </div>
+
+                        <div id="receiveStatus" class="alert alert-info d-none" role="status" aria-live="polite">
+                            <div class="d-flex align-items-center">
+                                <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                                <span id="receiveStatusText">正在连接...</span>
+                            </div>
+                        </div>
+
+                        <div id="receiveFileList" class="list-group mb-3 d-none"></div>
+
+                        <div id="batchActions" class="d-none mt-3">
+                            <div class="d-grid gap-2 d-sm-flex justify-content-sm-end">
+                                <button class="btn btn-primary" id="saveAllBtn" disabled>
+                                    <i class="bi bi-download me-2"></i>全部保存
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="d-grid mt-4">
+                            <button class="btn btn-success btn-lg" id="startReceiveBtn">
+                                <i class="bi bi-plug me-2"></i>连接并接收
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer p-3">
+                <div class="small text-muted" id="globalStatus">
+                    <i class="bi bi-circle-fill text-success me-1 status-dot"></i> 服务连接正常
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/webrtc-file-session.js" asp-append-version="true"></script>
+    <script src="~/js/file-transfer-receive.js" asp-append-version="true"></script>
+}

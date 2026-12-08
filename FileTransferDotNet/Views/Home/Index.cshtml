@@ -1,0 +1,291 @@
+@{
+    ViewData["Title"] = "首页";
+}
+
+<!-- ================= 首页英雄区 ================= -->
+<section class="hero">
+    <span class="hero-badge"><i class="bi bi-shield-check"></i> 无需注册 · 取件码即用即走</span>
+    <h1 class="hero-title">快速、简单的<span class="text-gradient">文件与文本</span>传输</h1>
+    <p class="hero-subtitle">发送文件、同步文本或共享桌面，把 6 位取件码告诉对方即可。</p>
+    <div class="hero-features">
+        <span class="feature-chip"><i class="bi bi-lightning-charge"></i>P2P 直传</span>
+        <span class="feature-chip"><i class="bi bi-shield-lock"></i>端到端加密</span>
+        <span class="feature-chip"><i class="bi bi-chat-square-text"></i>文本同步</span>
+        <span class="feature-chip"><i class="bi bi-display"></i>桌面共享</span>
+    </div>
+</section>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-10 col-xl-9">
+        <div class="card">
+            <!-- 顶层功能 Tab -->
+            <div class="card-header p-0">
+                <ul class="nav nav-tabs nav-fill" id="mainTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-3 fw-bold" id="file-share-tab" data-bs-toggle="tab" data-bs-target="#file-share-pane" type="button" role="tab">
+                            <i class="bi bi-folder2-open me-2"></i>文件传输
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-3 fw-bold" id="text-share-tab" data-bs-toggle="tab" data-bs-target="#text-share-pane" type="button" role="tab">
+                            <i class="bi bi-chat-text me-2"></i>文本分享
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-3 fw-bold" id="desktop-share-tab" data-bs-toggle="tab" data-bs-target="#desktop-share-pane" type="button" role="tab">
+                            <i class="bi bi-display me-2"></i>桌面共享
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card-body p-0">
+                <div class="tab-content" id="mainTabContent">
+
+                    <!-- ================= 文件传输 ================= -->
+                    <div class="tab-pane fade show active" id="file-share-pane" role="tabpanel">
+                        <div class="p-4">
+                            <ul class="nav nav-pills inner-nav-pills nav-fill mb-4" id="transferTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active fw-bold" id="send-tab" data-bs-toggle="pill" data-bs-target="#send-pane" type="button" role="tab" aria-controls="send-pane" aria-selected="true">
+                                        <i class="bi bi-upload me-2"></i>发送文件
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link fw-bold" id="receive-tab" data-bs-toggle="pill" data-bs-target="#receive-pane" type="button" role="tab" aria-controls="receive-pane" aria-selected="false">
+                                        <i class="bi bi-download me-2"></i>接收文件
+                                    </button>
+                                </li>
+                            </ul>
+
+                            <div class="tab-content" id="transferTabContent">
+                                <!-- 发送面板 -->
+                                <div class="tab-pane fade show active" id="send-pane" role="tabpanel" aria-labelledby="send-tab">
+                                    <div class="mb-4">
+                                        <label class="form-label fw-bold" for="sendRoomCode">取件码（可选）</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text"><i class="bi bi-key"></i></span>
+                                            <input type="text" class="form-control text-uppercase" id="sendRoomCode" maxlength="6"
+                                                   inputmode="text" autocapitalize="characters" enterkeyhint="done"
+                                                   autocomplete="off" spellcheck="false" placeholder="留空自动生成，也可自定义 6 位">
+                                            <button class="btn btn-outline-secondary" type="button" id="generateCodeBtn">生成</button>
+                                        </div>
+                                        <div class="form-text">对方输入此代码并保持在线即可 P2P 直连接收</div>
+                                    </div>
+
+                                    <!-- 分享面板：有取件码后显示链接与二维码，扫码打开会自动填好取件码 -->
+                                    <div id="sharePanel" class="code-panel mb-4 d-none">
+                                        <div class="small text-muted mb-1">分享链接</div>
+                                        <div class="input-group input-group-sm mb-3">
+                                            <input type="text" class="form-control" id="shareLinkInput" readonly aria-label="分享链接">
+                                            <button class="btn btn-outline-secondary" type="button" id="copyShareLinkBtn" aria-label="复制分享链接">
+                                                <i class="bi bi-link-45deg"></i>
+                                            </button>
+                                        </div>
+                                        <div class="share-qr" id="shareQr"></div>
+                                        <p class="mb-0 mt-2 text-muted small">对方扫描二维码或打开链接，取件码会自动填好</p>
+                                    </div>
+
+                                    <div id="transferStatus" class="alert alert-info d-none" role="status" aria-live="polite">
+                                        <div class="d-flex align-items-center">
+                                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                                            <span id="transferStatusText">等待接收方接入...</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="upload-zone mb-4" id="dropZone" role="button" tabindex="0" aria-label="选择或拖拽文件">
+                                        <i class="bi bi-cloud-upload display-4 text-primary mb-3"></i>
+                                        <h5>点击或拖拽文件到此处</h5>
+                                        <p class="text-muted small mb-0">支持多文件，通过 P2P 直连发送，不经过服务器存储</p>
+                                        <input type="file" id="fileInput" class="d-none" multiple>
+                                    </div>
+
+                                    <div class="d-grid mb-3">
+                                        <button class="btn btn-primary btn-lg" id="startSendBtn" disabled>
+                                            <i class="bi bi-send me-2"></i>开始发送
+                                        </button>
+                                    </div>
+
+                                    <div id="uploadFileList" class="list-group mb-3 d-none"></div>
+                                </div>
+
+                                <!-- 接收面板 -->
+                                <div class="tab-pane fade" id="receive-pane" role="tabpanel" aria-labelledby="receive-tab">
+                                    <div class="mb-4">
+                                        <label class="form-label fw-bold" for="receiveCode">请输入取件码</label>
+                                        <div class="input-group input-group-lg">
+                                            <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                                            <input type="text" class="form-control text-uppercase" id="receiveCode" maxlength="6"
+                                                   inputmode="text" autocapitalize="characters" enterkeyhint="go"
+                                                   autocomplete="off" spellcheck="false" placeholder="输入 6 位取件码" value="@ViewBag.Code">
+                                        </div>
+                                    </div>
+
+                                    <div id="receiveStatus" class="alert alert-info d-none" role="status" aria-live="polite">
+                                        <div class="d-flex align-items-center">
+                                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                                            <span id="receiveStatusText">正在连接...</span>
+                                        </div>
+                                    </div>
+
+                                    <div id="receiveFileList" class="list-group mb-3 d-none"></div>
+
+                                    <div id="batchActions" class="d-none mt-3">
+                                        <div class="d-grid gap-2 d-sm-flex justify-content-sm-end">
+                                            <button class="btn btn-primary" id="saveAllBtn" disabled>
+                                                <i class="bi bi-download me-2"></i>全部保存
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-grid mt-4">
+                                        <button class="btn btn-success btn-lg" id="startReceiveBtn">
+                                            <i class="bi bi-plug me-2"></i>连接并接收
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer p-3">
+                            <div class="small text-muted" id="globalStatus">
+                                <i class="bi bi-circle-fill text-success me-1 status-dot"></i> 服务连接正常
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ================= 文本分享 ================= -->
+                    <div class="tab-pane fade" id="text-share-pane" role="tabpanel">
+                        <div class="p-4">
+                            <ul class="nav nav-pills inner-nav-pills nav-fill mb-4" id="textTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active fw-bold" id="send-text-tab" data-bs-toggle="pill" data-bs-target="#send-text-pane" type="button" role="tab" aria-controls="send-text-pane" aria-selected="true">
+                                        <i class="bi bi-fonts me-2"></i>发送文本
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link fw-bold" id="receive-text-tab" data-bs-toggle="pill" data-bs-target="#receive-text-pane" type="button" role="tab" aria-controls="receive-text-pane" aria-selected="false">
+                                        <i class="bi bi-clipboard-check me-2"></i>接收文本
+                                    </button>
+                                </li>
+                            </ul>
+
+                            <div class="tab-content">
+                                <div class="tab-pane fade show active" id="send-text-pane" role="tabpanel">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="sendTextArea">请输入要分享的文本</label>
+                                        <textarea class="form-control" id="sendTextArea" rows="6" placeholder="在此粘贴或输入文本，输入会实时同步给已连接的一方..."></textarea>
+                                    </div>
+
+                                    <div class="d-grid mb-4">
+                                        <button class="btn btn-success btn-lg" id="generateTextCodeBtn">
+                                            <i class="bi bi-share me-2"></i>生成取件码
+                                        </button>
+                                    </div>
+
+                                    <div id="sendResult" class="d-none">
+                                        <div class="code-panel">
+                                            <div class="small text-muted mb-1">取件码</div>
+                                            <div class="pickup-code" id="generatedTextCode">123456</div>
+                                            <p class="mb-0 mt-2 text-muted small">对方输入此代码即可查看文本</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="tab-pane fade" id="receive-text-pane" role="tabpanel">
+                                    <div class="mb-4">
+                                        <label class="form-label fw-bold" for="receiveTextCode">请输入取件码</label>
+                                        <div class="input-group input-group-lg">
+                                            <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                                            <input type="text" class="form-control text-uppercase" id="receiveTextCode" maxlength="6"
+                                                   autocomplete="off" spellcheck="false" placeholder="输入取件码" value="@ViewBag.Code">
+                                            <button class="btn btn-primary" type="button" id="fetchTextBtn">提取</button>
+                                        </div>
+                                    </div>
+
+                                    <div id="receiveTextResult" class="d-none">
+                                        <label class="form-label fw-bold" for="receivedTextArea">接收到的文本</label>
+                                        <div class="position-relative">
+                                            <textarea class="form-control bg-light" id="receivedTextArea" rows="6" readonly></textarea>
+                                            <button class="btn btn-sm btn-outline-secondary position-absolute top-0 end-0 m-2" id="copyTextBtn">
+                                                <i class="bi bi-clipboard"></i> 复制
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ================= 桌面共享 ================= -->
+                    <div class="tab-pane fade" id="desktop-share-pane" role="tabpanel">
+                        <div class="p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <h5 class="mb-0 fw-bold"><i class="bi bi-display me-2"></i>桌面共享</h5>
+                                <span class="badge bg-secondary" id="connectionStatus">未连接</span>
+                            </div>
+
+                            <div class="row g-3 mb-4" id="controlPanel">
+                                <div class="col-md-6">
+                                    <div class="card bg-light h-100 border-0">
+                                        <div class="card-body text-center">
+                                            <h5 class="card-title">我是分享者</h5>
+                                            <p class="card-text text-muted">分享我的屏幕给其他人观看</p>
+                                            <button class="btn btn-primary btn-lg w-100" id="startShareBtn">
+                                                <i class="bi bi-play-circle me-2"></i>开始分享
+                                            </button>
+                                            <div id="shareInfo" class="mt-3 d-none">
+                                                <label class="form-label small fw-bold text-muted" for="shareCodeDisplay">分享码</label>
+                                                <div class="input-group">
+                                                    <input type="text" class="form-control text-center fw-bold font-monospace" id="shareCodeDisplay" readonly>
+                                                    <button class="btn btn-outline-secondary" type="button" id="copyShareCodeBtn" aria-label="复制分享码">
+                                                        <i class="bi bi-clipboard"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="card bg-light h-100 border-0">
+                                        <div class="card-body text-center">
+                                            <h5 class="card-title">我是观看者</h5>
+                                            <p class="card-text text-muted">输入分享码观看他人屏幕</p>
+                                            <div class="input-group mb-3">
+                                                <input type="text" class="form-control text-uppercase" id="joinCodeInput" maxlength="6"
+                                                       autocomplete="off" spellcheck="false" placeholder="输入分享码">
+                                                <button class="btn btn-success" type="button" id="joinShareBtn">加入</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="video-container d-none" id="videoContainer">
+                                <video id="remoteVideo" autoplay playsinline controls muted></video>
+                                <div class="position-absolute top-0 end-0 m-3">
+                                    <button class="btn btn-sm btn-danger" id="stopShareBtn">
+                                        <i class="bi bi-stop-circle me-1"></i>停止
+                                    </button>
+                                    <button class="btn btn-sm btn-light" id="fullscreenBtn">
+                                        <i class="bi bi-arrows-fullscreen"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/qrcode/qrcode.min.js"></script>
+    <script src="~/js/share-panel.js" asp-append-version="true"></script>
+    <script src="~/js/webrtc-file-session.js" asp-append-version="true"></script>
+    <script src="~/js/file-transfer.js" asp-append-version="true"></script>
+    <script src="~/js/file-transfer-receive.js" asp-append-version="true"></script>
+    <script src="~/js/text-transfer.js" asp-append-version="true"></script>
+    <script src="~/js/desktop-share.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,55 @@
+services:
+  file-transfer-dotnet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: file-transfer-dotnet
+    # 只暴露给 compose 内网，公网访问统一走 caddy 的 HTTPS
+    expose:
+      - "8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - PORT=8080
+      - ReverseProxy__Enabled=true
+    restart: unless-stopped
+    volumes:
+      # 可选：挂载静态文件目录
+      - ./wwwroot:/app/wwwroot:ro
+    networks:
+      - file-transfer-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/Login"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # HTTPS 反向代理：证书自动申请/续期，WebSocket 与上传无需额外配置
+  caddy:
+    image: caddy:2
+    container_name: file-transfer-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 不设则默认 https://localhost；公网域名示例：SITE_ADDRESS=files.example.com
+      - SITE_ADDRESS=${SITE_ADDRESS:-localhost}
+      - APP_UPSTREAM=file-transfer-dotnet:8080
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - file-transfer-dotnet
+    restart: unless-stopped
+    networks:
+      - file-transfer-network
+
+networks:
+  file-transfer-network:
+    driver: bridge
+
+volumes:
+  # Caddy 证书与配置持久化，避免每次重建容器重新签发
+  caddy-data:
+  caddy-config:

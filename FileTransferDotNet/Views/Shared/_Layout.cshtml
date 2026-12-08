@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="文件快传：无需注册，输入取件码即可传输文件、文本，或共享桌面。" />
+    <meta name="theme-color" content="#4f46e5" />
+    <title>@ViewData["Title"] - 文件快传</title>
+
+    <!-- 本地静态资源：不依赖外部 CDN，离线内网也可用 -->
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.css" />
+    <link rel="stylesheet" href="~/css/main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages.css" asp-append-version="true" />
+    <link rel="icon" href="~/favicon.ico" />
+</head>
+<body class="app-body">
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg app-navbar">
+            <div class="container">
+                <a class="navbar-brand d-flex align-items-center gap-2" asp-controller="Home" asp-action="Index">
+                    <span class="brand-mark"><i class="bi bi-lightning-charge-fill"></i></span>
+                    <span class="brand-text">文件快传</span>
+                </a>
+
+                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#appNav"
+                        aria-controls="appNav" aria-expanded="false" aria-label="切换导航">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="appNav">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1 mt-3 mt-lg-0">
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Index">首页</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Send">文件传输</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="SendText">文本传输</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="DesktopShare">桌面共享</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Api">API</a></li>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link" asp-controller="Home" asp-action="Logout" title="退出登录">
+                                    <i class="bi bi-box-arrow-right me-1"></i>@User.Identity.Name
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="app-main">
+        <div class="container py-4 py-lg-5">
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <div class="container d-flex flex-column flex-sm-row justify-content-between gap-2">
+            <span>文件快传 · 基于 ASP.NET Core 的文件/文本/桌面共享</span>
+            <span class="text-muted">P2P 直传，文件内容不落服务器</span>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 交互（下拉、Tab、折叠） -->
+    <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <!-- SignalR 客户端（文本同步、桌面共享信令） -->
+    <script src="~/js/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/common.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

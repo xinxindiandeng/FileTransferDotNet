@@ -1,0 +1,58 @@
+@{
+    ViewData["Title"] = "接收文本";
+}
+
+<div class="page-heading">
+    <h1>接收文本</h1>
+    <p>输入取件码，查看对方分享的文本</p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header p-0">
+                <ul class="nav nav-tabs nav-fill" id="textTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link py-3 fw-bold" id="send-text-tab" asp-action="SendText" role="tab">
+                            <i class="bi bi-fonts me-2"></i>发送文本
+                        </a>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-3 fw-bold" id="receive-text-tab" data-bs-toggle="tab" data-bs-target="#receive-text-pane" type="button" role="tab" aria-controls="receive-text-pane" aria-selected="true">
+                            <i class="bi bi-clipboard-check me-2"></i>接收文本
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body p-4">
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="receive-text-pane" role="tabpanel">
+                        <div class="mb-4">
+                            <label class="form-label fw-bold" for="receiveTextCode">请输入取件码</label>
+                            <div class="input-group input-group-lg">
+                                <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                                <input type="text" class="form-control text-uppercase" id="receiveTextCode" maxlength="6"
+                                       autocomplete="off" spellcheck="false" placeholder="输入取件码" value="@ViewBag.Code">
+                                <button class="btn btn-primary" type="button" id="fetchTextBtn">提取</button>
+                            </div>
+                        </div>
+
+                        <div id="receiveTextResult" class="d-none">
+                            <label class="form-label fw-bold" for="receivedTextArea">接收到的文本</label>
+                            <div class="position-relative">
+                                <textarea class="form-control bg-light" id="receivedTextArea" rows="6" readonly></textarea>
+                                <button class="btn btn-sm btn-outline-secondary position-absolute top-0 end-0 m-2" id="copyTextBtn">
+                                    <i class="bi bi-clipboard"></i> 复制
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/text-transfer.js" asp-append-version="true"></script>
+}

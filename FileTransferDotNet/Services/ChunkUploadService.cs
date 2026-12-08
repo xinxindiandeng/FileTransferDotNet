@@ -1,0 +1,391 @@
+using FileTransferDotNet.Models;
+using FileTransferDotNet.Configuration;
+using FileTransferDotNet.Infrastructure;
+using Microsoft.Extensions.Options;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using FileInfo = FileTransferDotNet.Models.FileInfo;
+
+namespace FileTransferDotNet.Services;
+
+/// <summary>
+/// 分片上传服务接口
+/// </summary>
+public interface IChunkUploadService
+{
+    /// <summary>
+    /// 开始分片上传会话
+    /// </summary>
+    Task<ChunkUploadSession> StartUploadSessionAsync(string roomCode, string fileName, long totalSize, int totalChunks, long chunkSize, string? fileHash = null);
+    
+    /// <summary>
+    /// 上传文件分片
+    /// </summary>
+    Task<ChunkUploadResponse> UploadChunkAsync(ChunkUploadRequest request);
+    
+    /// <summary>
+    /// 获取上传状态
+    /// </summary>
+    Task<UploadStatusResponse> GetUploadStatusAsync(string roomCode, string fileId);
+    
+    /// <summary>
+    /// 合并分片文件
+    /// </summary>
+    Task<string> MergeChunksAsync(string roomCode, string fileId);
+    
+    /// <summary>
+    /// 删除上传会话和临时文件
+    /// </summary>
+    Task CleanupUploadSessionAsync(string roomCode, string fileId);
+    
+    /// <summary>
+    /// 清理过期的上传会话
+    /// </summary>
+    Task CleanupExpiredSessionsAsync();
+    
+    /// <summary>
+    /// 检查文件是否已存在（基于哈希值去重）
+    /// </summary>
+    Task<FileDeduplicationResult> CheckFileExistsAsync(string roomCode, string? fileHash, string fileName, long fileSize);
+    
+    /// <summary>
+    /// 计算文件MD5哈希值
+    /// </summary>
+    Task<string> ComputeFileHashFromStreamAsync(Stream stream);
+}
+
+/// <summary>
+/// 分片上传服务实现
+/// </summary>
+public partial class ChunkUploadService : IChunkUploadService
+{
+    private readonly ILogger<ChunkUploadService> _logger;
+    private readonly IWebRTCService _webrtcService;
+    private readonly FileUploadConfiguration _fileUploadConfig;
+    
+    // 使用内存存储上传会话（生产环境建议使用Redis或数据库）
+    private readonly ConcurrentDictionary<string, ChunkUploadSession> _uploadSessions = new();
+    
+    // 分片大小上下限：客户端可以自报分片大小，必须夹住，否则会分配超大缓冲区。
+    private const long MinChunkSize = 64 * 1024;
+    private const long MaxChunkSize = 8 * 1024 * 1024;
+
+    // 同一文件只允许一个请求执行合并，避免最后两个分片同时触发重复合并。
+    private readonly ConcurrentDictionary<string, byte> _mergingSessions = new();
+    
+    // 会话过期时间（24小时）
+    private readonly TimeSpan _sessionTimeout = TimeSpan.FromHours(24);
+
+    public ChunkUploadService(ILogger<ChunkUploadService> logger, IWebRTCService webrtcService, IOptions<FileUploadConfiguration> fileUploadConfig)
+    {
+        _logger = logger;
+        _webrtcService = webrtcService;
+        _fileUploadConfig = fileUploadConfig.Value;
+        
+        // 初始化时创建必要的目录
+        EnsureDirectoriesExist();
+    }
+
+    /// <summary>
+    /// 开始分片上传会话
+    /// </summary>
+    public async Task<ChunkUploadSession> StartUploadSessionAsync(string roomCode, string fileName, long totalSize, int totalChunks, long chunkSize, string? fileHash = null)
+    {
+        if (!SafePath.IsValidCode(roomCode))
+        {
+            throw new ArgumentException("取件码格式无效");
+        }
+
+        // 文件名与分片大小来自客户端，属于信任边界，先归一化再落盘。
+        var safeFileName = SafePath.SanitizeFileName(fileName);
+        if (totalSize <= 0 || totalSize > _fileUploadConfig.MaxFileSizeBytes)
+        {
+            throw new ArgumentException("文件大小超出允许范围");
+        }
+
+        chunkSize = Math.Clamp(chunkSize <= 0 ? MinChunkSize : chunkSize, MinChunkSize, MaxChunkSize);
+        var expectedChunks = (int)Math.Ceiling(totalSize / (double)chunkSize);
+
+        if (!string.IsNullOrEmpty(fileHash) && !IsValidMd5(fileHash))
+        {
+            throw new ArgumentException("文件哈希格式无效");
+        }
+
+        _logger.LogInformation("开始分片上传会话: 房间={RoomCode}, 文件={FileName}, 大小={TotalSize}, 分片数={TotalChunks}", 
+            roomCode, safeFileName, totalSize, expectedChunks);
+
+        // 自定义取件码的房间可能尚未创建，按"不存在则重建"处理（与整文件上传保持一致）。
+        if (!_webrtcService.RecreateRoomIfNeeded(roomCode))
+        {
+            throw new InvalidOperationException("房间不可用");
+        }
+
+        // 生成文件唯一标识符
+        // 如果提供了文件哈希，直接使用哈希作为ID，这样可以保证生成的文件名一致 ({Hash}_{FileName})
+        string fileId;
+        if (!string.IsNullOrEmpty(fileHash))
+        {
+            fileId = fileHash.ToLowerInvariant();
+        }
+        else
+        {
+            fileId = Guid.NewGuid().ToString("N");
+        }
+        
+        var session = new ChunkUploadSession
+        {
+            FileId = fileId,
+            RoomCode = roomCode,
+            FileName = safeFileName,
+            TotalSize = totalSize,
+            TotalChunks = expectedChunks,
+            ChunkSize = chunkSize,
+            FileHash = string.IsNullOrEmpty(fileHash) ? null : fileHash.ToLowerInvariant(),
+            CreatedAt = DateTime.UtcNow,
+            LastUpdatedAt = DateTime.UtcNow
+        };
+
+        // 创建临时目录
+        var sessionKey = GetSessionKey(roomCode, fileId);
+        var tempDir = GetTempDirectory(roomCode, fileId);
+        Directory.CreateDirectory(tempDir);
+
+        _uploadSessions[sessionKey] = session;
+        
+        _logger.LogInformation("分片上传会话创建成功: FileId={FileId}, 临时目录={TempDir}", fileId, tempDir);
+        return session;
+    }
+
+    /// <summary>
+    /// 上传文件分片
+    /// </summary>
+    public async Task<ChunkUploadResponse> UploadChunkAsync(ChunkUploadRequest request)
+    {
+        var sessionKey = GetSessionKey(request.RoomCode, request.FileId);
+        
+        if (!_uploadSessions.TryGetValue(sessionKey, out var session))
+        {
+            throw new InvalidOperationException("上传会话不存在或已过期");
+        }
+
+        _logger.LogInformation("上传分片: FileId={FileId}, ChunkIndex={ChunkIndex}/{TotalChunks}, Size={ChunkSize}", 
+            request.FileId, request.ChunkIndex, request.TotalChunks, request.ChunkSize);
+
+        // 验证分片参数
+        if (request.ChunkIndex < 0 || request.ChunkIndex >= session.TotalChunks)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request.ChunkIndex), "分片索引超出范围");
+        }
+
+        if (request.Chunk.Length > MaxChunkSize)
+        {
+            throw new ArgumentException("分片大小超出允许范围");
+        }
+
+        var alreadyUploaded = session.UploadedChunks.ContainsKey(request.ChunkIndex);
+        if (alreadyUploaded)
+        {
+            _logger.LogWarning("分片已存在，跳过写入: FileId={FileId}, ChunkIndex={ChunkIndex}", request.FileId, request.ChunkIndex);
+        }
+        else
+        {
+            // 保存分片文件
+            var chunkFilePath = GetChunkFilePath(request.RoomCode, request.FileId, request.ChunkIndex);
+            Directory.CreateDirectory(Path.GetDirectoryName(chunkFilePath)!);
+
+            using (var fileStream = new FileStream(chunkFilePath, FileMode.Create))
+            {
+                await request.Chunk.CopyToAsync(fileStream);
+            }
+
+            // 验证分片哈希（如果提供）
+            if (!string.IsNullOrEmpty(request.ChunkHash))
+            {
+                var actualHash = await ComputeFileHashAsync(chunkFilePath);
+                if (!string.Equals(actualHash, request.ChunkHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(chunkFilePath);
+                    throw new InvalidDataException("分片哈希验证失败");
+                }
+            }
+
+            // 记录分片信息
+            session.UploadedChunks[request.ChunkIndex] = new ChunkInfo
+            {
+                Index = request.ChunkIndex,
+                Size = request.Chunk.Length,
+                Hash = request.ChunkHash,
+                FilePath = chunkFilePath,
+                UploadedAt = DateTime.UtcNow
+            };
+            session.LastUpdatedAt = DateTime.UtcNow;
+        }
+
+        // 检查是否所有分片都已上传（重复上传也允许触发合并，便于合并失败后重试）
+        if (!session.IsCompleted &&
+            session.UploadedChunks.Count == session.TotalChunks &&
+            _mergingSessions.TryAdd(sessionKey, 0))
+        {
+            try
+            {
+                _logger.LogInformation("所有分片上传完成，开始合并: FileId={FileId}", request.FileId);
+
+                if (!string.IsNullOrEmpty(request.FileHash))
+                {
+                    session.FileHash = request.FileHash;
+                }
+
+                var finalFilePath = await MergeChunksAsync(request.RoomCode, request.FileId);
+                session.FinalFilePath = finalFilePath;
+                session.IsCompleted = true;
+
+                try
+                {
+                    await NotifyFileUploadCompleteAsync(request.RoomCode, request.FileId, session.FileName);
+                    _logger.LogInformation("已发送文件上传完成通知: FileId={FileId}, FileName={FileName}", request.FileId, session.FileName);
+                }
+                catch (Exception notifyEx)
+                {
+                    _logger.LogError(notifyEx, "发送文件上传完成通知失败: FileId={FileId}", request.FileId);
+                }
+            }
+            finally
+            {
+                _mergingSessions.TryRemove(sessionKey, out _);
+            }
+        }
+
+        var response = CreateUploadResponse(session);
+        _logger.LogInformation("分片上传成功: FileId={FileId}, Progress={Progress}%", request.FileId, response.Progress);
+        
+        return response;
+    }
+
+    /// <summary>
+    /// 获取上传状态
+    /// </summary>
+    public Task<UploadStatusResponse> GetUploadStatusAsync(string roomCode, string fileId)
+    {
+        var sessionKey = GetSessionKey(roomCode, fileId);
+        
+        if (!_uploadSessions.TryGetValue(sessionKey, out var session))
+        {
+            throw new InvalidOperationException($"上传会话不存在: {fileId}");
+        }
+
+        var uploadedIndexes = session.UploadedChunks.Keys.OrderBy(x => x).ToList();
+        var missingIndexes = Enumerable.Range(0, session.TotalChunks)
+            .Except(uploadedIndexes)
+            .ToList();
+
+        var progress = session.TotalChunks > 0 ? (double)uploadedIndexes.Count / session.TotalChunks * 100 : 0;
+
+        return Task.FromResult(new UploadStatusResponse
+        {
+            Success = true,
+            FileId = fileId,
+            FileName = session.FileName,
+            TotalSize = session.TotalSize,
+            TotalChunks = session.TotalChunks,
+            UploadedChunkIndexes = uploadedIndexes,
+            MissingChunkIndexes = missingIndexes,
+            Progress = Math.Round(progress, 2),
+            IsCompleted = session.IsCompleted
+        });
+    }
+
+    /// <summary>
+    /// 删除上传会话和临时文件
+    /// </summary>
+    public Task CleanupUploadSessionAsync(string roomCode, string fileId)
+    {
+        var sessionKey = GetSessionKey(roomCode, fileId);
+        
+        if (_uploadSessions.TryRemove(sessionKey, out var session))
+        {
+            _logger.LogInformation("清理上传会话: FileId={FileId}", fileId);
+            
+            // 删除临时分片文件
+            var tempDir = GetTempDirectory(roomCode, fileId);
+            if (Directory.Exists(tempDir))
+            {
+                try
+                {
+                    Directory.Delete(tempDir, true);
+                    _logger.LogInformation("临时目录已删除: {TempDir}", tempDir);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "删除临时目录失败: {TempDir}", tempDir);
+                }
+            }
+        }
+        
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 清理过期的上传会话
+    /// </summary>
+    public Task CleanupExpiredSessionsAsync()
+    {
+        var expiredKeys = new List<string>();
+        var cutoffTime = DateTime.UtcNow - _sessionTimeout;
+
+        foreach (var kvp in _uploadSessions)
+        {
+            if (kvp.Value.LastUpdatedAt < cutoffTime)
+            {
+                expiredKeys.Add(kvp.Key);
+            }
+        }
+
+        foreach (var key in expiredKeys)
+        {
+            if (_uploadSessions.TryRemove(key, out var session))
+            {
+                _logger.LogInformation("清理过期会话: FileId={FileId}, LastUpdated={LastUpdated}", 
+                    session.FileId, session.LastUpdatedAt);
+                
+                var tempDir = GetTempDirectory(session.RoomCode, session.FileId);
+                if (Directory.Exists(tempDir))
+                {
+                    try
+                    {
+                        Directory.Delete(tempDir, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "清理过期会话目录失败: {TempDir}", tempDir);
+                    }
+                }
+            }
+        }
+
+        if (expiredKeys.Count > 0)
+        {
+            _logger.LogInformation("清理过期会话完成: 清理数量={Count}", expiredKeys.Count);
+        }
+        
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 计算文件MD5哈希值
+    /// </summary>
+    public async Task<string> ComputeFileHashFromStreamAsync(Stream stream)
+    {
+        using (var md5 = MD5.Create())
+        {
+            var originalPosition = stream.Position;
+            stream.Position = 0;
+            
+            var hashBytes = await Task.Run(() => md5.ComputeHash(stream));
+            
+            // 恢复流位置
+            stream.Position = originalPosition;
+            
+            return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
+        }
+    }
+}

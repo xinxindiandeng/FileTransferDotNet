@@ -1,0 +1,39 @@
+# ============================================================================
+# 文件快传 —— HTTPS 反向代理（Caddy 2）
+#
+# Windows 本机部署：
+#   winget install CaddyServer.Caddy
+#
+#   1) 以“仅本机监听 + 反向代理模式”启动应用（否则限流会把所有客户端当成代理 IP）：
+#        $env:ReverseProxy__Enabled="true"
+#        $env:BindAddress="127.0.0.1"
+#        dotnet FileTransferDotNet.dll
+#
+#   2) 启动 Caddy（默认站点 localhost，可不设 SITE_ADDRESS）：
+#        $env:SITE_ADDRESS="files.example.com"   # 可选：公网域名或内网主机名
+#        caddy run --config Caddyfile
+#
+# Docker 部署：
+#        docker compose up -d                    # compose 中已包含 caddy 服务
+#
+# 证书说明：
+#   - localhost / 内网 IP：Caddy 自动使用本地 CA 签发（其他设备首次需信任 Caddy 根证书）
+#   - 公网域名：解析到本机后自动申请并续期 Let's Encrypt 证书，无需改本文件
+# ============================================================================
+{
+	# 启动时不自动写系统信任库：Windows 上该步骤可能弹出密码/权限提示，导致服务卡住。
+	# 让本机浏览器信任证书：保持 caddy run 运行，另开一个管理员终端执行一次 caddy trust
+	skip_install_trust
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	# 上传下载、SignalR WebSocket 长连接均由 Caddy 默认配置正确处理
+	reverse_proxy {$APP_UPSTREAM:127.0.0.1:8080}
+
+	header {
+		# 隐藏 Caddy 版本信息（应用自身已设置 X-Content-Type-Options 等安全头）
+		-Server
+	}
+}

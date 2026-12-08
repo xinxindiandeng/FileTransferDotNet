@@ -1,0 +1,66 @@
+@{
+    ViewData["Title"] = "文本传输";
+}
+
+<div class="page-heading">
+    <h1>文本传输</h1>
+    <p>生成取件码，把文本内容快速分享给对方</p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header p-0">
+                <ul class="nav nav-tabs nav-fill" id="textTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-3 fw-bold" id="send-text-tab" data-bs-toggle="tab" data-bs-target="#send-text-pane" type="button" role="tab" aria-controls="send-text-pane" aria-selected="true">
+                            <i class="bi bi-fonts me-2"></i>发送文本
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link py-3 fw-bold" id="receive-text-tab" asp-action="ReceiveText" role="tab">
+                            <i class="bi bi-clipboard-check me-2"></i>接收文本
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body p-4">
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="send-text-pane" role="tabpanel">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="sendTextArea">请输入要分享的文本</label>
+                            <textarea class="form-control" id="sendTextArea" rows="6" placeholder="在此粘贴或输入文本，输入会实时同步给已连接的一方..."></textarea>
+                        </div>
+
+                        <div class="d-grid mb-4">
+                            <button class="btn btn-success btn-lg" id="generateTextCodeBtn">
+                                <i class="bi bi-share me-2"></i>生成取件码
+                            </button>
+                        </div>
+
+                        <div id="sendResult" class="d-none">
+                            <div class="code-panel">
+                                <div class="small text-muted mb-1">取件码</div>
+                                <div class="pickup-code" id="generatedTextCode">123456</div>
+                                <p class="mb-0 mt-2 text-muted small">对方输入此代码即可查看文本</p>
+                                <div class="share-qr mt-3" id="textShareQr"></div>
+                                <div class="input-group input-group-sm mt-3">
+                                    <input type="text" class="form-control" id="textShareLinkInput" readonly aria-label="分享链接">
+                                    <button class="btn btn-outline-secondary" type="button" id="copyTextShareLinkBtn" aria-label="复制分享链接">
+                                        <i class="bi bi-link-45deg"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/qrcode/qrcode.min.js"></script>
+    <script src="~/js/share-panel.js" asp-append-version="true"></script>
+    <script src="~/js/text-transfer.js" asp-append-version="true"></script>
+}

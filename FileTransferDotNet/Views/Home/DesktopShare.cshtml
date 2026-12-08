@@ -1,0 +1,97 @@
+@{
+    ViewData["Title"] = "桌面共享";
+}
+
+<div class="page-heading">
+    <h1>桌面共享</h1>
+    <p>通过 WebRTC 实时共享屏幕，分享码只用于建立连接</p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card">
+            <div class="card-header p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-display me-2"></i>桌面共享</h5>
+                <div class="d-flex align-items-center gap-2">
+                    <!-- 语音通话开关：加入房间后才显示 -->
+                    <button class="btn btn-sm btn-outline-secondary d-none" type="button" id="micToggleBtn"
+                            aria-pressed="false" title="开启语音">
+                        <i class="bi bi-mic-mute me-1"></i><span id="micLabel">开启语音</span>
+                    </button>
+                    <span class="badge bg-secondary" id="connectionStatus">未连接</span>
+                </div>
+            </div>
+            <div class="card-body p-4">
+
+                <!-- 控制面板：分享者 / 观看者 -->
+                <div class="row g-3 mb-4" id="controlPanel">
+                    <div class="col-md-6">
+                        <div class="card bg-light h-100 border-0">
+                            <div class="card-body text-center">
+                                <h5 class="card-title">我是分享者</h5>
+                                <p class="card-text text-muted">分享我的屏幕给其他人观看</p>
+                                <button class="btn btn-primary btn-lg w-100" id="startShareBtn">
+                                    <i class="bi bi-play-circle me-2"></i>开始分享
+                                </button>
+                                <div id="shareInfo" class="mt-3 d-none">
+                                    <label class="form-label small fw-bold text-muted" for="shareCodeDisplay">分享码</label>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control text-center fw-bold font-monospace" id="shareCodeDisplay" readonly>
+                                        <button class="btn btn-outline-secondary" type="button" id="copyShareCodeBtn" aria-label="复制分享码">
+                                            <i class="bi bi-clipboard"></i>
+                                        </button>
+                                    </div>
+                                    <div class="share-qr mt-3" id="shareQr"></div>
+                                    <div class="input-group input-group-sm mt-3">
+                                        <input type="text" class="form-control" id="shareLinkInput" readonly aria-label="分享链接">
+                                        <button class="btn btn-outline-secondary" type="button" id="copyShareLinkBtn" aria-label="复制分享链接">
+                                            <i class="bi bi-link-45deg"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card bg-light h-100 border-0">
+                            <div class="card-body text-center">
+                                <h5 class="card-title">我是观看者</h5>
+                                <p class="card-text text-muted">输入分享码观看他人屏幕</p>
+                                <div class="input-group mb-3">
+                                    <input type="text" class="form-control text-uppercase" id="joinCodeInput" maxlength="6"
+                                           inputmode="text" autocapitalize="characters" enterkeyhint="go"
+                                           autocomplete="off" spellcheck="false" placeholder="输入分享码">
+                                    <button class="btn btn-success" type="button" id="joinShareBtn">加入</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 视频区域 -->
+                <div class="video-container d-none" id="videoContainer">
+                    <video id="remoteVideo" autoplay playsinline controls muted></video>
+                    <div class="position-absolute top-0 end-0 m-3">
+                        <button class="btn btn-sm btn-danger" id="stopShareBtn">
+                            <i class="bi bi-stop-circle me-1"></i>停止
+                        </button>
+                        <button class="btn btn-sm btn-light" id="fullscreenBtn">
+                            <i class="bi bi-arrows-fullscreen"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 远端语音（无控件、不可见）：与视频分开，避免音频流覆盖画面 -->
+                <audio id="remoteAudio" autoplay playsinline></audio>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/qrcode/qrcode.min.js"></script>
+    <script src="~/js/share-panel.js" asp-append-version="true"></script>
+    <script src="~/js/desktop-share-voice.js" asp-append-version="true"></script>
+    <script src="~/js/desktop-share.js" asp-append-version="true"></script>
+}

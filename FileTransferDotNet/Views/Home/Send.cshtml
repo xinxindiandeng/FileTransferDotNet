@@ -1,0 +1,101 @@
+@{
+    ViewData["Title"] = "文件传输";
+}
+
+<div class="page-heading">
+    <h1>文件传输</h1>
+    <p>选择文件并分享取件码，对方在线即可 P2P 直连接收</p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header p-0">
+                <ul class="nav nav-tabs nav-fill" id="transferTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-3 fw-bold" id="send-tab" data-bs-toggle="tab" data-bs-target="#send-pane" type="button" role="tab" aria-controls="send-pane" aria-selected="true">
+                            <i class="bi bi-upload me-2"></i>发送文件
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link py-3 fw-bold" id="receive-tab" asp-action="Receive" role="tab">
+                            <i class="bi bi-download me-2"></i>接收文件
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body p-4">
+                <div class="tab-content" id="transferTabContent">
+                    <div class="tab-pane fade show active" id="send-pane" role="tabpanel" aria-labelledby="send-tab">
+                        <div class="mb-4">
+                            <label class="form-label fw-bold" for="sendRoomCode">取件码（可选）</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-key"></i></span>
+                                <input type="text" class="form-control text-uppercase" id="sendRoomCode" maxlength="6"
+                                       inputmode="text" autocapitalize="characters" enterkeyhint="done"
+                                       autocomplete="off" spellcheck="false" placeholder="留空自动生成，也可自定义 6 位">
+                                <button class="btn btn-outline-secondary" type="button" id="generateCodeBtn">生成</button>
+                            </div>
+                            <div class="form-text">对方输入此代码即可接收文件</div>
+                        </div>
+
+                        <!-- 分享面板：有取件码后显示链接与二维码，扫码打开会自动填好取件码 -->
+                        <div id="sharePanel" class="code-panel mb-4 d-none">
+                            <div class="small text-muted mb-1">分享链接</div>
+                            <div class="input-group input-group-sm mb-3">
+                                <input type="text" class="form-control" id="shareLinkInput" readonly aria-label="分享链接">
+                                <button class="btn btn-outline-secondary" type="button" id="copyShareLinkBtn" aria-label="复制分享链接">
+                                    <i class="bi bi-link-45deg"></i>
+                                </button>
+                            </div>
+                            <div class="share-qr" id="shareQr"></div>
+                            <p class="mb-0 mt-2 text-muted small">对方扫描二维码或打开链接，取件码会自动填好</p>
+                        </div>
+
+                        <!-- P2P 连接状态：等待接收方 / 已直连 / 完成 / 失败 -->
+                        <div id="transferStatus" class="alert alert-info d-none" role="status" aria-live="polite">
+                            <div class="d-flex align-items-center">
+                                <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                                <span id="transferStatusText">等待接收方接入...</span>
+                            </div>
+                        </div>
+
+                        <div class="upload-zone mb-4" id="dropZone" role="button" tabindex="0" aria-label="选择或拖拽文件">
+                            <i class="bi bi-cloud-upload display-4 text-primary mb-3"></i>
+                            <h5>点击或拖拽文件到此处</h5>
+                            <p class="text-muted small mb-0">支持多文件与整个文件夹，通过 P2P 直连发送，不经过服务器存储</p>
+                            <input type="file" id="fileInput" class="d-none" multiple>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-outline-primary" id="selectFolderBtn">
+                                <i class="bi bi-folder2-open me-2"></i>选择文件夹
+                            </button>
+                            <input type="file" id="folderInput" class="d-none" webkitdirectory multiple>
+                        </div>
+
+                        <div class="d-grid mb-3">
+                            <button class="btn btn-primary btn-lg" id="startSendBtn" disabled>
+                                <i class="bi bi-send me-2"></i>开始发送
+                            </button>
+                        </div>
+
+                        <div id="uploadFileList" class="list-group mb-3 d-none"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer p-3">
+                <div class="small text-muted" id="globalStatus">
+                    <i class="bi bi-circle-fill text-success me-1 status-dot"></i> 服务连接正常
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/qrcode/qrcode.min.js"></script>
+    <script src="~/js/share-panel.js" asp-append-version="true"></script>
+    <script src="~/js/webrtc-file-session.js" asp-append-version="true"></script>
+    <script src="~/js/file-transfer.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,247 @@
+@model ApiDocModel
+@{
+    ViewData["Title"] = "API 文档";
+}
+
+<div class="page-heading">
+    <h1>API 文档</h1>
+    <p>所有接口使用 Cookie 登录态鉴权，除登录页外均需先登录。</p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+
+        <!-- 基础信息 -->
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-info-circle me-2"></i>基础信息</h2>
+                <div class="row g-3">
+                    <div class="col-sm-4">
+                        <div class="api-meta-label">服务端口</div>
+                        <div class="api-meta-value">@Model.Port</div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="api-meta-label">REST 基础路径</div>
+                        <div class="api-meta-value">@Model.Scheme://localhost:@Model.Port/api</div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="api-meta-label">SignalR 端点</div>
+                        <div class="api-meta-value">/signalr/desktop-share · /textHub</div>
+                    </div>
+                </div>
+                <div class="alert alert-info mt-3 mb-0">
+                    开发环境下可直接访问 <code>/api-docs</code> 使用可交互的 Swagger 页面调试接口。
+                </div>
+            </div>
+        </div>
+
+        <!-- 房间接口 -->
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-door-open me-2"></i>房间</h2>
+                <div class="table-responsive">
+                    <table class="table align-middle api-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>方法</th>
+                                <th>路径</th>
+                                <th>说明</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><span class="badge text-bg-primary">POST</span></td>
+                                <td><code>/api/create-room</code></td>
+                                <td>创建文件房间，返回 6 位取件码与有效期</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/room-info?code=ABC123</code></td>
+                                <td>查询房间状态、在线角色与过期时间</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-primary">POST</span></td>
+                                <td><code>/api/text/create-room</code></td>
+                                <td>创建文本房间，返回取件码</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/text/room/check?code=ABC123</code></td>
+                                <td>检查文本房间是否存在且未过期</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 文件接口 -->
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-folder2-open me-2"></i>文件</h2>
+                <div class="alert alert-warning py-2 small">页面已改为 WebRTC P2P 直传，以下 HTTP 接口仅作兼容保留，不再被页面调用，文件也不会落盘。</div>
+                <div class="table-responsive">
+                    <table class="table align-middle api-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>方法</th>
+                                <th>路径</th>
+                                <th>说明</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><span class="badge text-bg-primary">POST</span></td>
+                                <td><code>/api/files/upload</code></td>
+                                <td>小文件一次性上传（multipart）</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-primary">POST</span></td>
+                                <td><code>/api/files/start-chunk-upload</code></td>
+                                <td>创建分片上传会话，支持秒传与断点续传</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-primary">POST</span></td>
+                                <td><code>/api/files/upload-chunk</code></td>
+                                <td>上传单个分片，全部分片到齐后服务端合并</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/files/upload-status?roomCode=&amp;fileId=</code></td>
+                                <td>查询已上传的分片序号，用于断点续传</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/files/list?roomCode=ABC123</code></td>
+                                <td>列出房间内已完成的文件</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/files/download/{fileId}?roomCode=ABC123</code></td>
+                                <td>下载文件，支持 HTTP Range 断点续传（206）</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-danger">DELETE</span></td>
+                                <td><code>/api/files/delete/{fileId}?roomCode=ABC123</code></td>
+                                <td>删除房间内指定文件</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-danger">DELETE</span></td>
+                                <td><code>/api/files/cleanup-upload/{fileId}?roomCode=ABC123</code></td>
+                                <td>取消上传并清理临时分片</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 配置接口 -->
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-sliders me-2"></i>配置</h2>
+                <div class="table-responsive">
+                    <table class="table align-middle api-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>方法</th>
+                                <th>路径</th>
+                                <th>说明</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/config/file-upload</code></td>
+                                <td>文件大小、超时、缓冲区等上传限制</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/config/room</code></td>
+                                <td>房间有效期与空房间清理间隔</td>
+                            </tr>
+                            <tr>
+                                <td><span class="badge text-bg-success">GET</span></td>
+                                <td><code>/api/config/ice-servers</code></td>
+                                <td>WebRTC STUN/TURN 列表，可直接传给 RTCPeerConnection</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SignalR -->
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-broadcast me-2"></i>SignalR 实时通道</h2>
+                <p class="text-muted small mb-3">原 WebSocket 端点已移除，文本同步与桌面共享信令统一走 SignalR。</p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="api-endpoint">
+                            <div class="fw-semibold mb-1"><code>/signalr/file-transfer</code></div>
+                            <p class="text-muted small mb-0">文件 P2P 传输信令：加入房间、转发 offer/answer/ICE 候选，文件内容走 DataChannel。</p>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="api-endpoint">
+                            <div class="fw-semibold mb-1"><code>/signalr/desktop-share</code></div>
+                            <p class="text-muted small mb-0">桌面共享信令：加入房间、转发 offer/answer/ICE 候选。</p>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="api-endpoint">
+                            <div class="fw-semibold mb-1"><code>/textHub</code></div>
+                            <p class="text-muted small mb-0">文本同步：房间内实时广播文本，离线消息在对方上线后补发。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 请求示例 -->
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-terminal me-2"></i>调用示例</h2>
+                <p class="text-muted small">先登录获取 Cookie，再携带 Cookie 调用接口。</p>
+                <pre class="code-block"><code># 登录（表单需带防伪令牌，此处仅示意）
+curl -c cookies.txt -X POST @Model.Scheme://localhost:@Model.Port/Login \
+  -d "username=admin&amp;password=change-me&amp;__RequestVerificationToken=..."
+
+# 创建房间
+curl -b cookies.txt -X POST @Model.Scheme://localhost:@Model.Port/api/create-room
+
+# 下载文件（断点续传）
+curl -b cookies.txt -H "Range: bytes=0-1048575" \
+  "@Model.Scheme://localhost:@Model.Port/api/files/download/FILE_ID?roomCode=ABC123" -o part.bin</code></pre>
+            </div>
+        </div>
+
+        <!-- 状态码 -->
+        <div class="card">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3"><i class="bi bi-exclamation-circle me-2"></i>状态码</h2>
+                <div class="table-responsive">
+                    <table class="table align-middle api-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>状态码</th>
+                                <th>含义</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><span class="badge text-bg-success">200</span></td><td>请求成功</td></tr>
+                            <tr><td><span class="badge text-bg-success">206</span></td><td>分片下载成功（Range 请求）</td></tr>
+                            <tr><td><span class="badge text-bg-secondary">400</span></td><td>参数缺失或取件码格式无效</td></tr>
+                            <tr><td><span class="badge text-bg-warning">401</span></td><td>未登录或登录已过期</td></tr>
+                            <tr><td><span class="badge text-bg-secondary">404</span></td><td>房间或文件不存在（含已过期）</td></tr>
+                            <tr><td><span class="badge text-bg-warning">429</span></td><td>触发限流，或房间数量已达上限</td></tr>
+                            <tr><td><span class="badge text-bg-danger">500</span></td><td>服务器内部错误</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>

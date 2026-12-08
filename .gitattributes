@@ -1,0 +1,5 @@
+# 统一换行符，避免跨平台提交产生整文件 diff
+* text=auto
+*.sh text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf

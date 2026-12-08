@@ -1,0 +1,418 @@
+/* ==========================================================================
+   文件快传 —— 全站样式
+   结构：设计变量 → 基础布局 → 导航/页脚 → 卡片与 Tab → 按钮与表单
+        → 上传/文件列表 → 进度与取件码 → 提示与动效 → 响应式
+   页面级样式（英雄区、API 文档、视频容器）见 pages.css。
+   说明：仅使用 Bootstrap 5 与 Bootstrap Icons，不引入外部字体或 CDN。
+   ========================================================================== */
+
+/* ------------------------------ 设计变量 ------------------------------ */
+:root {
+    /* 品牌色：靛蓝 → 天蓝，用于按钮、进度、强调文字 */
+    --brand: #4f46e5;
+    --brand-2: #0ea5e9;
+    --brand-soft: #eef2ff;
+    --brand-ring: rgba(79, 70, 229, .22);
+
+    /* 中性色：文字、次要文字、边框、表面、页面底色 */
+    --ink: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --surface: #ffffff;
+    --bg: #f4f6fb;
+
+    /* 圆角与阴影，统一视觉节奏 */
+    --radius-sm: .65rem;
+    --radius-md: .9rem;
+    --radius-lg: 1.25rem;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .05);
+    --shadow-lg: 0 18px 50px rgba(15, 23, 42, .10);
+}
+
+/* ------------------------------ 基础布局 ------------------------------ */
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+
+/* 移动端点击不出现灰色高亮块，交给按钮自身的 hover/active 反馈 */
+a,
+button,
+.btn,
+.nav-link,
+.upload-zone { -webkit-tap-highlight-color: transparent; }
+
+body.app-body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    color: var(--ink);
+    /* 两团柔光渐变，避免纯色背景过于单调 */
+    background:
+        radial-gradient(900px 420px at 12% -8%, rgba(79, 70, 229, .12), transparent 60%),
+        radial-gradient(700px 380px at 88% 0%, rgba(14, 165, 233, .10), transparent 55%),
+        var(--bg);
+    -webkit-font-smoothing: antialiased;
+}
+
+.app-main { flex: 1 0 auto; }
+
+/* 键盘导航时提供清晰的焦点环，鼠标点击不显示 */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+.upload-zone:focus-visible {
+    outline: 3px solid var(--brand-ring);
+    outline-offset: 2px;
+}
+
+/* ------------------------------ 顶部导航 ------------------------------ */
+.app-header { position: sticky; top: 0; z-index: 1030; }
+
+.app-navbar {
+    background: rgba(255, 255, 255, .86);
+    backdrop-filter: saturate(160%) blur(12px);
+    -webkit-backdrop-filter: saturate(160%) blur(12px);
+    border-bottom: 1px solid var(--border);
+}
+
+.navbar-brand { font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+
+/* 品牌图标：渐变圆角方块 */
+.brand-mark {
+    width: 2.1rem;
+    height: 2.1rem;
+    display: inline-grid;
+    place-items: center;
+    border-radius: .7rem;
+    color: #fff;
+    font-size: 1.05rem;
+    background: linear-gradient(135deg, var(--brand), var(--brand-2));
+    box-shadow: 0 6px 16px rgba(79, 70, 229, .35);
+}
+
+.brand-text { font-size: 1.08rem; }
+
+.app-navbar .nav-link {
+    color: var(--muted);
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    padding: .45rem .8rem;
+    transition: color .15s ease, background-color .15s ease;
+}
+
+.app-navbar .nav-link:hover { color: var(--brand); background: var(--brand-soft); }
+
+/* common.js 会根据当前路径给链接加 .active */
+.app-navbar .nav-link.active { color: var(--brand); background: var(--brand-soft); }
+
+/* ------------------------------ 页脚 ------------------------------ */
+.app-footer {
+    flex-shrink: 0;
+    padding: 1.4rem 0 calc(1.4rem + env(safe-area-inset-bottom));
+    font-size: .85rem;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    background: rgba(255, 255, 255, .6);
+}
+
+/* ------------------------------ 卡片与 Tab ------------------------------ */
+.card {
+    /* 同步 Bootstrap 卡片内部圆角变量：只改 border-radius 会让 header/footer
+       仍按 Bootstrap 默认小圆角渲染，四个角出现错位缺口 */
+    --bs-card-border-radius: var(--radius-lg);
+    --bs-card-inner-border-radius: calc(var(--radius-lg) - 1px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+
+/* 嵌套卡片（如桌面共享里的两个选择框）不叠加阴影，避免视觉过重 */
+.card .card { box-shadow: none; }
+
+.card-header { background: var(--surface); border-bottom: 1px solid var(--border); }
+.card-footer { background: #f8fafc !important; border-top: 1px solid var(--border); }
+
+/* 顶层 Tab：底部高亮条 + 主色文字 */
+.nav-tabs { border-bottom: 1px solid var(--border); }
+
+.nav-tabs .nav-link {
+    color: var(--muted);
+    font-weight: 600;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    transition: color .15s ease, border-color .15s ease;
+}
+
+.nav-tabs .nav-link:hover { color: var(--brand); }
+
+.nav-tabs .nav-link.active {
+    color: var(--brand);
+    background: transparent;
+    border-bottom-color: var(--brand);
+}
+
+/* 嵌套在内层的小 Tab（胶囊） */
+.inner-nav-pills { gap: .35rem; }
+
+.inner-nav-pills .nav-link {
+    color: var(--muted);
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: .5rem .9rem;
+}
+
+.inner-nav-pills .nav-link:hover { color: var(--brand); background: var(--brand-soft); }
+
+.inner-nav-pills .nav-link.active {
+    color: #fff;
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--brand), var(--brand-2));
+    box-shadow: 0 6px 16px rgba(79, 70, 229, .25);
+}
+
+/* ------------------------------ 按钮与表单 ------------------------------ */
+.btn {
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    /* 消除移动端 300ms 点击延迟 */
+    touch-action: manipulation;
+    transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+.btn-lg { padding: .7rem 1.1rem; }
+
+.btn-primary,
+.btn-success {
+    border: 0;
+    background: linear-gradient(135deg, var(--brand), var(--brand-2));
+    box-shadow: 0 8px 20px rgba(79, 70, 229, .22);
+}
+
+.btn-primary:hover,
+.btn-success:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(79, 70, 229, .3); }
+
+.btn:disabled,
+.btn.disabled { transform: none; box-shadow: none; opacity: .55; }
+
+.form-control,
+.form-select {
+    border-radius: var(--radius-sm);
+    border-color: var(--border);
+    padding: .6rem .8rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 4px var(--brand-ring);
+}
+
+.input-group-text { border-color: var(--border); background: #f8fafc; color: var(--muted); }
+
+/* 文本域右上角有悬浮的复制按钮，给首行留出空间，避免遮住内容 */
+#receivedTextArea { padding-right: 5rem; }
+
+/* ------------------------------ 拖拽上传区 ------------------------------ */
+.upload-zone {
+    padding: 2.4rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    border: 2px dashed #c7d2fe;
+    border-radius: var(--radius-md);
+    background: linear-gradient(180deg, #fbfcff, #f4f6ff);
+    transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
+}
+
+.upload-zone:hover,
+.upload-zone.drag-over {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    transform: translateY(-2px);
+}
+
+/* 拖拽时让云朵图标轻微上浮，形成反馈 */
+.upload-zone .bi-cloud-upload { transition: transform .2s ease; }
+.upload-zone:hover .bi-cloud-upload,
+.upload-zone.drag-over .bi-cloud-upload { transform: translateY(-3px) scale(1.03); }
+
+.upload-zone h5 { font-size: 1.05rem; font-weight: 700; margin-bottom: .25rem; }
+
+/* ------------------------------ 文件列表 ------------------------------ */
+.list-group-item {
+    border-color: var(--border);
+    padding: .8rem .9rem;
+}
+
+.file-item { background: var(--surface); }
+.file-item + .file-item { border-top: 0; }
+
+/* 文件类型图标块 */
+.file-icon {
+    width: 2.2rem;
+    height: 2.2rem;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: .6rem;
+    color: var(--brand);
+    background: var(--brand-soft);
+    font-size: 1.05rem;
+}
+
+.file-meta { min-width: 0; }
+
+/* 上传/下载状态行独占一行，并用块级显示让 mt-1 间距生效 */
+#uploadFileList .file-item > small,
+#receiveFileList .file-item > small { display: block; }
+
+.file-progress { height: .4rem; margin-top: .55rem; }
+
+.empty-state {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: #fbfcff;
+}
+
+.empty-state .bi { font-size: 1.8rem; display: block; margin-bottom: .4rem; color: #94a3b8; }
+
+/* 页脚服务状态圆点 */
+.status-dot { font-size: .5rem; vertical-align: middle; }
+
+/* ------------------------------ 进度与取件码 ------------------------------ */
+.progress { height: .5rem; border-radius: 999px; background: #eef2f7; }
+
+.progress-bar {
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--brand), var(--brand-2));
+}
+
+/* 取件码展示：等宽字体、字距大、可一键全选 */
+.pickup-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: clamp(1.8rem, 6vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: .28em;
+    text-indent: .28em;
+    color: var(--brand);
+    user-select: all;
+}
+
+.code-panel {
+    text-align: center;
+    padding: 1.1rem;
+    border-radius: var(--radius-md);
+    background: linear-gradient(180deg, #eef2ff, #f8faff);
+    border: 1px dashed #c7d2fe;
+}
+
+/* 分享二维码：白底留白是扫码识别所需，不能省 */
+.share-qr {
+    display: inline-block;
+    padding: .5rem;
+    background: #fff;
+    border-radius: .5rem;
+    line-height: 0;
+}
+
+.share-qr img,
+.share-qr canvas {
+    width: 160px;
+    height: 160px;
+    max-width: 100%;
+}
+
+/* ------------------------------ 状态与提示 ------------------------------ */
+.alert { border: 0; border-radius: var(--radius-md); }
+.alert-info { color: #3730a3; background: var(--brand-soft); }
+
+.badge { font-weight: 600; border-radius: 999px; padding: .4em .7em; }
+
+/* 轻量 Toast：由 common.js 动态插入，替代打断式 alert */
+.toast-stack {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1090;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    max-width: min(92vw, 380px);
+}
+
+.app-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding: .7rem .9rem;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    animation: toast-in .18s ease-out;
+}
+
+.app-toast.is-success { border-left: 4px solid #10b981; }
+.app-toast.is-error { border-left: 4px solid #ef4444; }
+.app-toast.is-info { border-left: 4px solid var(--brand); }
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ------------------------------ 响应式 ------------------------------ */
+@media (max-width: 991.98px) {
+    /* 折叠后的移动导航：链接改成块状，点击区域更大 */
+    .app-navbar .navbar-nav { padding-bottom: .5rem; }
+    .app-navbar .nav-link { padding: .6rem .75rem; }
+}
+
+@media (max-width: 575.98px) {
+    .upload-zone { padding: 1.8rem .8rem; }
+    .card-body.p-4 { padding: 1.1rem !important; }
+    .pickup-code { letter-spacing: .18em; text-indent: .18em; }
+
+    /* iOS 对小于 16px 的输入框聚焦时会自动放大页面，移动端统一保持 16px */
+    .form-control,
+    .form-select { font-size: 16px; }
+
+    /* 窄屏文件操作按钮至少 40px，方便单手点按 */
+    .file-item .btn { min-width: 2.5rem; min-height: 2.5rem; }
+
+    /* Toast 在手机上铺满两侧，避免贴边溢出并避开底部安全区 */
+    .toast-stack {
+        left: 1rem;
+        right: 1rem;
+        bottom: calc(1rem + env(safe-area-inset-bottom));
+        max-width: none;
+    }
+
+    /* 窄屏三个顶层 Tab 并排时隐藏图标、收紧字号，避免文字换行或溢出 */
+    .nav-tabs.nav-fill .nav-link {
+        padding-left: .4rem;
+        padding-right: .4rem;
+        font-size: .92rem;
+        white-space: nowrap;
+    }
+    .nav-tabs.nav-fill .nav-link .bi { display: none; }
+
+    /* 内层胶囊 Tab 在手机上压缩内边距，两个按钮仍能并排 */
+    .inner-nav-pills .nav-link { padding: .5rem .4rem; }
+}
+
+/* 尊重系统的"减少动态效果"设置 */
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *,
+    *::before,
+    *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+    }
+}

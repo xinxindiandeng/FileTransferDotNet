@@ -1,0 +1,33 @@
+# 构建输出
+bin/
+obj/
+dist/
+publish/
+out/
+
+# 运行时数据：房间文件、分片临时文件（不进仓库）
+uploads/
+
+# IDE / 工具
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+
+# 日志与临时文件
+*.log
+logs/
+*.tmp
+*.part
+
+# 本地配置与密钥
+.env
+.env.*
+appsettings.Local.json
+appsettings.*.Local.json
+
+# 操作系统
+.DS_Store
+Thumbs.db
