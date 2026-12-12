@@ -118,8 +118,9 @@ public class TextHub : Hub
     {
         try
         {
-            _logger.LogInformation("收到文本消息: room={Code}, message={Message}, from={ConnectionId}", 
-                code, message, Context.ConnectionId);
+            // 只记录长度，不把用户正文写进服务器日志
+            _logger.LogInformation("收到文本消息: room={Code}, length={Length}, from={ConnectionId}", 
+                code, message.Length, Context.ConnectionId);
 
             if (string.IsNullOrEmpty(message))
             {

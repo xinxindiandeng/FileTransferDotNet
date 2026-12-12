@@ -292,6 +292,13 @@ public partial class WebRTCService : IWebRTCService, IDisposable
             return true;
         }
 
+        // 重建同样要受房间上限约束，否则任意房间码都能把内存撑爆
+        if (_rooms.Count >= _maxRooms)
+        {
+            _logger.LogWarning("房间数量已达上限（{MaxRooms}），拒绝重建: {Code}", _maxRooms, code);
+            return false;
+        }
+
         // 重新创建房间
         try
         {

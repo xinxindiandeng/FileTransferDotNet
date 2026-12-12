@@ -137,13 +137,11 @@ namespace FileTransferDotNet.Hubs
                 // 设置消息目标
                 message.To = targetClient.Id;
 
-                // 转发消息（用于日志记录）
-                await _webRTCService.ForwardMessageAsync(roomCode, clientId, message);
-
                 // 通过SignalR发送给目标客户端
                 await Clients.Client(targetClient.ConnectionId).SendAsync("webrtc-message", message);
 
-                _logger.LogInformation("成功转发WebRTC消息: Room={RoomCode}, From={FromClientId}, To={ToClientId}, Type={MessageType}", 
+                // 信令消息按 ICE candidate 级别密集到达，降级为 Debug，避免刷屏
+                _logger.LogDebug("转发WebRTC消息: Room={RoomCode}, From={FromClientId}, To={ToClientId}, Type={MessageType}", 
                     roomCode, clientId, targetClient.Id, message.Type);
             }
             catch (Exception ex)
@@ -160,9 +158,13 @@ namespace FileTransferDotNet.Hubs
         {
             try
             {
-                _logger.LogError(exception, "客户端连接断开: ConnectionId={ConnectionId}, Exception={Exception}", 
-                    Context.ConnectionId, exception?.Message ?? "无异常信息");
-                
+                // 正常关闭（关页面/断网）没有异常，按 Error 记录会把日志刷成告警
+                if (exception != null)
+                {
+                    _logger.LogWarning(exception, "客户端连接异常断开: ConnectionId={ConnectionId}, 原因={Reason}",
+                        Context.ConnectionId, exception.Message);
+                }
+
                 var roomCode = Context.Items["roomCode"]?.ToString();
                 var clientId = Context.Items["clientId"]?.ToString();
                 var role = Context.Items["role"]?.ToString();
@@ -170,7 +172,6 @@ namespace FileTransferDotNet.Hubs
                 if (!string.IsNullOrEmpty(roomCode) && !string.IsNullOrEmpty(clientId))
                 {
                     await _webRTCService.RemoveClientFromRoomAsync(roomCode, clientId);
-                    await _webRTCService.NotifyRoomDisconnectionAsync(roomCode, clientId, role ?? "unknown");
 
                     _logger.LogInformation("客户端断开桌面共享连接: Room={RoomCode}, ClientId={ClientId}, Role={Role}", 
                         roomCode, clientId, role);
