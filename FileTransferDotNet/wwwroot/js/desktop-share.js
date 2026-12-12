@@ -75,10 +75,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
-    function normalizeCode(value) {
-        return (value || '').trim().toUpperCase();
-    }
-
     function setStatus(text, variant) {
         if (!connectionStatus) return;
         connectionStatus.textContent = text;
@@ -111,7 +107,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // 扫码/链接进入时自动填好分享码，是否加入仍由用户确认
     var initialCode = new URLSearchParams(window.location.search).get('code');
     if (initialCode && joinCodeInput) {
-        joinCodeInput.value = normalizeCode(initialCode).replace(/[^A-Z0-9]/g, '');
+        joinCodeInput.value = window.normalizeCode(initialCode).replace(/[^A-Z0-9]/g, '');
     }
 
     connection.on('joined', function (data) {
@@ -230,8 +226,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ------------------------------ 观看者 ------------------------------
     joinShareBtn.addEventListener('click', async function () {
-        var code = normalizeCode(joinCodeInput ? joinCodeInput.value : '');
-        if (!/^[A-Z0-9]{4,6}$/.test(code)) {
+        var code = window.normalizeCode(joinCodeInput ? joinCodeInput.value : '');
+        if (!window.isValidCode(code)) {
             toast('请输入 4-6 位字母或数字分享码', 'error');
             return;
         }
@@ -255,7 +251,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (joinCodeInput) {
         joinCodeInput.addEventListener('input', function () {
-            this.value = normalizeCode(this.value).replace(/[^A-Z0-9]/g, '');
+            this.value = window.normalizeCode(this.value).replace(/[^A-Z0-9]/g, '');
         });
         joinCodeInput.addEventListener('keydown', function (event) {
             if (event.key === 'Enter') joinShareBtn.click();

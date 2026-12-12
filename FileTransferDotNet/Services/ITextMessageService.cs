@@ -8,16 +8,6 @@ namespace FileTransferDotNet.Services;
 public interface ITextMessageService
 {
     /// <summary>
-    /// 创建新的文本消息房间
-    /// </summary>
-    Task<string> CreateTextRoomAsync(TimeSpan? expiration = null);
-
-    /// <summary>
-    /// 验证房间是否存在且有效
-    /// </summary>
-    bool IsRoomValid(string code);
-
-    /// <summary>
     /// 获取房间状态
     /// </summary>
     Task<TextRoomStatus> GetRoomStatusAsync(string code);
@@ -41,11 +31,6 @@ public interface ITextMessageService
     /// 查找客户端所在的房间
     /// </summary>
     Task<List<string>> FindClientRoomsAsync(string connectionId);
-
-    /// <summary>
-    /// 获取房间过期时间
-    /// </summary>
-    Task<DateTime?> GetRoomExpirationAsync(string code);
 
     /// <summary>
     /// 清理过期的房间和消息

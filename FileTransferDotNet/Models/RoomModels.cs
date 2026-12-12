@@ -23,7 +23,6 @@ public class WebRTCRoom
     public ClientInfo? Receiver { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
-    public WebRTCMessage? LastOffer { get; set; }
 
     /// <summary>
     /// 是否曾经有 WebRTC/桌面共享客户端加入。

@@ -1,56 +1,10 @@
 using FileTransferDotNet.Models;
 using FileTransferDotNet.Infrastructure;
-using System.Text.Json;
 
 namespace FileTransferDotNet.Services;
 
 public partial class WebRTCService
 {
-    /// <summary>
-    /// 通知房间关闭
-    /// </summary>
-    private async Task NotifyRoomClosedAsync(WebRTCRoom room)
-    {
-        var roomClosedMsg = new WebRTCMessage
-        {
-            Type = "room-closed",
-            From = "system",
-            Payload = JsonSerializer.SerializeToElement(new
-            {
-                message = "房间已关闭或过期",
-                code = room.Code
-            })
-        };
-
-        // SignalR 通知将在 Hub 中处理
-        _logger.LogInformation("房间关闭通知将在 SignalR Hub 中处理: {Code}", room.Code);
-    }
-
-    /// <summary>
-    /// 通知房间内其他客户端有人断开连接
-    /// </summary>
-    public async Task NotifyRoomDisconnectionAsync(string roomCode, string disconnectedClientId, string disconnectedRole)
-    {
-        if (!_rooms.TryGetValue(roomCode, out var room))
-        {
-            return;
-        }
-
-        var disconnectionMsg = new WebRTCMessage
-        {
-            Type = "disconnection",
-            From = disconnectedClientId,
-            Payload = JsonSerializer.SerializeToElement(new
-            {
-                role = disconnectedRole,
-                message = "对方已停止传输"
-            })
-        };
-
-        // SignalR 通知将在 Hub 中处理
-        _logger.LogInformation("断开连接通知将在 SignalR Hub 中处理: Room={RoomCode}, Client={ClientId}", roomCode, disconnectedClientId);
-    }
-
     /// <summary>
     /// 生成6位取件码
     /// </summary>
@@ -156,15 +110,12 @@ public partial class WebRTCService
         // 批量移除过期房间
         foreach (var roomCode in roomsToRemove)
         {
-            if (_rooms.TryRemove(roomCode, out var removedRoom))
+            if (_rooms.TryRemove(roomCode, out _))
             {
                 _logger.LogInformation("已清理WebRTC房间: {Code}", roomCode);
                 
                 // 清理房间关联的物理文件
                 DeleteRoomFiles(roomCode);
-
-                // 通知房间内的客户端房间已关闭
-                _ = Task.Run(async () => await NotifyRoomClosedAsync(removedRoom));
             }
         }
         
@@ -172,24 +123,6 @@ public partial class WebRTCService
         {
             _logger.LogInformation("清理完成，移除了 {Count} 个房间", roomsToRemove.Count);
         }
-    }
-
-    /// <summary>
-    /// 通知对方已加入
-    /// </summary>
-    private async Task NotifyPeerJoinedAsync(ClientInfo client, string joinedRole)
-    {
-        if (client.ConnectionId == null) return;
-
-        var peerJoinedMsg = new WebRTCMessage
-        {
-            Type = "peer-joined",
-            From = client.Id,
-            Payload = JsonSerializer.SerializeToElement(new { role = joinedRole })
-        };
-
-        // SignalR 通知将在 Hub 中处理
-        _logger.LogInformation("准备通知对方已加入: ClientId={ClientId}, Role={Role}", client.Id, joinedRole);
     }
 
     /// <summary>

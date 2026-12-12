@@ -133,8 +133,6 @@ public partial class WebRTCService : IWebRTCService, IDisposable
             return Task.FromResult(false);
         }
 
-        ClientInfo? peer;
-
         lock (room)
         {
             // 同一角色只允许一个活动连接，避免知道取件码的第三方把发送端/接收端顶掉。
@@ -148,7 +146,6 @@ public partial class WebRTCService : IWebRTCService, IDisposable
                 }
 
                 room.Sender = client;
-                peer = room.Receiver;
             }
             else if (client.Role == "receiver")
             {
@@ -160,7 +157,6 @@ public partial class WebRTCService : IWebRTCService, IDisposable
                 }
 
                 room.Receiver = client;
-                peer = room.Sender;
             }
             else
             {
@@ -171,12 +167,6 @@ public partial class WebRTCService : IWebRTCService, IDisposable
         }
 
         _logger.LogInformation("{Role}连接到房间: {Code} (客户端ID: {ClientId})", client.Role, code, client.Id);
-
-        // 通知已在房间的另一端
-        if (peer?.ConnectionId != null)
-        {
-            _ = NotifyPeerJoinedAsync(peer, client.Role);
-        }
 
         return Task.FromResult(true);
     }
@@ -208,47 +198,6 @@ public partial class WebRTCService : IWebRTCService, IDisposable
         }
         
         return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// 转发信令消息
-    /// </summary>
-    public async Task ForwardMessageAsync(string roomCode, string fromClientId, WebRTCMessage message)
-    {
-        if (!_rooms.TryGetValue(roomCode, out var room))
-        {
-            return;
-        }
-
-        // 如果是offer消息，保存起来
-        if (message.Type == "offer")
-        {
-            room.LastOffer = message;
-            _logger.LogInformation("保存offer消息，等待接收方连接");
-        }
-
-        ClientInfo? targetClient = null;
-        if (room.Sender?.Id == fromClientId)
-        {
-            // 消息来自sender，转发给receiver
-            targetClient = room.Receiver;
-        }
-        else if (room.Receiver?.Id == fromClientId)
-        {
-            // 消息来自receiver，转发给sender
-            targetClient = room.Sender;
-        }
-
-        if (targetClient?.ConnectionId != null)
-        {
-            message.To = targetClient.Id;
-            // SignalR 消息将通过 Hub 转发
-            _logger.LogInformation("转发WebRTC信令: 类型={Type}, 从={From}到={To}", message.Type, fromClientId, targetClient.Id);
-        }
-        else
-        {
-            _logger.LogInformation("目标客户端不在线，消息类型={Type}", message.Type);
-        }
     }
 
     /// <summary>
@@ -311,22 +260,6 @@ public partial class WebRTCService : IWebRTCService, IDisposable
             _logger.LogError(ex, "重新创建房间失败: {Code}", code);
             return false;
         }
-    }
-
-    /// <summary>
-    /// 异步获取房间状态
-    /// </summary>
-    public Task<RoomStatus> GetRoomStatusAsync(string code)
-    {
-        return Task.FromResult(GetRoomStatus(code));
-    }
-
-    /// <summary>
-    /// 异步重新创建已存在的房间（用于房间重建）
-    /// </summary>
-    public Task<bool> RecreateRoomIfNeededAsync(string code)
-    {
-        return Task.FromResult(RecreateRoomIfNeeded(code));
     }
 
     /// <summary>

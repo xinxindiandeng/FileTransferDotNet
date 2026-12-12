@@ -137,13 +137,10 @@ public partial class FileController
                     if (dedupeResult.Success && dedupeResult.FileExists && !string.IsNullOrEmpty(dedupeResult.ExistingFileId))
                     {
                         _logger.LogInformation("文件秒传成功(直接上传): {FileName}", file.FileName);
-                        
+
                         // 尝试提取 FileId
                         var existingFullId = dedupeResult.ExistingFileId;
-                        
-                        // 发送通知
-                        await NotifyFileUploadCompleteAsync(roomCode, existingFullId, dedupeResult.ExistingFileName ?? originalFileName);
-                        
+
                         return Ok(new FileUploadResponse
                         {
                             Success = true,
@@ -191,18 +188,6 @@ public partial class FileController
 
             _logger.LogInformation("文件上传成功: {FileName} ({Size} bytes) 到房间 {RoomCode}", 
                 originalFileName, file.Length, roomCode);
-
-            // 🔥 关键修复：直接上传成功后也要发送WebSocket通知
-            try
-            {
-                await NotifyFileUploadCompleteAsync(roomCode, fileName, originalFileName);
-                _logger.LogInformation("已发送直接上传完成通知: {FileName}", originalFileName);
-            }
-            catch (Exception notifyEx)
-            {
-                _logger.LogError(notifyEx, "发送直接上传完成通知失败: {FileName}", file.FileName);
-                // 不影响上传流程
-            }
 
             return Ok(new FileUploadResponse
             {
@@ -332,9 +317,6 @@ public partial class FileController
                     {
                         fileGuid = existingFullId.Substring(0, 36);
                     }
-                    
-                    // 发送上传完成通知
-                    await NotifyFileUploadCompleteAsync(roomCode, fileGuid, dedupeResult.ExistingFileName ?? fileName);
                     
                     // 返回已完成的会话
                     return Ok(new ChunkUploadSession

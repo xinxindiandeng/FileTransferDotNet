@@ -39,10 +39,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
-    function normalizeCode(value) {
-        return (value || '').trim().toUpperCase();
-    }
-
     if (typeof signalR === 'undefined') {
         toast('实时连接组件加载失败，请刷新页面', 'error');
         return;
@@ -198,8 +194,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // ------------------------------ 接收端 ------------------------------
     if (fetchTextBtn && receiveTextCode) {
         fetchTextBtn.addEventListener('click', async function () {
-            var code = normalizeCode(receiveTextCode.value);
-            if (!/^[A-Z0-9]{4,6}$/.test(code)) {
+            var code = window.normalizeCode(receiveTextCode.value);
+            if (!window.isValidCode(code)) {
                 toast('请输入 4-6 位字母或数字取件码', 'error');
                 return;
             }
@@ -226,7 +222,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         receiveTextCode.addEventListener('input', function () {
-            this.value = normalizeCode(this.value).replace(/[^A-Z0-9]/g, '');
+            this.value = window.normalizeCode(this.value).replace(/[^A-Z0-9]/g, '');
         });
         receiveTextCode.addEventListener('keydown', function (event) {
             if (event.key === 'Enter') fetchTextBtn.click();
@@ -234,14 +230,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (copyTextBtn && receivedTextArea) {
-        copyTextBtn.addEventListener('click', function () {
-            var text = receivedTextArea.value;
-            if (!text) return;
-
-            Promise.resolve(window.copyText ? window.copyText(text) : false).then(function (ok) {
-                toast(ok ? '已复制到剪贴板' : '复制失败，请手动选择复制', ok ? 'success' : 'error');
-            });
-        });
+        window.bindCopyButton(copyTextBtn, function () {
+            return receivedTextArea.value;
+        }, '已复制到剪贴板');
     }
 
     // 页面关闭时主动断开，及时释放服务端连接

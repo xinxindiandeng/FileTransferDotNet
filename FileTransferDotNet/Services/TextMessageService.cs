@@ -33,61 +33,6 @@ public class TextMessageService : ITextMessageService, IDisposable
     }
 
     /// <summary>
-    /// 创建新的文本消息房间
-    /// </summary>
-    public async Task<string> CreateTextRoomAsync(TimeSpan? expiration = null)
-    {
-        string code;
-
-        // 生成唯一房间码，确保不重复
-        do
-        {
-            code = GenerateRoomCode();
-        }
-        while (_rooms.ContainsKey(code));
-
-        var room = new TextRoom
-        {
-            Code = code,
-            CreatedAt = DateTime.Now,
-            ExpiresAt = DateTime.Now.Add(expiration ?? TimeSpan.FromHours(_roomExpirationHours)),
-            SenderOnline = false,
-            ReceiverOnline = false
-        };
-        
-        _rooms.TryAdd(code, room);
-        _messages.TryAdd(code, new List<TextMessage>());
-
-        _logger.LogInformation("创建文本消息房间: {Code}, 过期时间: {ExpiresAt}", code, room.ExpiresAt);
-        
-        return code;
-    }
-
-    /// <summary>
-    /// 验证房间是否存在且有效
-    /// </summary>
-    public bool IsRoomValid(string code)
-    {
-        if (!_rooms.TryGetValue(code, out var room))
-        {
-            _logger.LogInformation("文本消息房间不存在: {Code}", code);
-            return false;
-        }
-
-        // 检查房间是否已过期
-        var isValid = DateTime.Now <= room.ExpiresAt;
-        if (!isValid)
-        {
-            _logger.LogInformation("文本消息房间已过期: {Code}, 过期时间: {ExpiresAt}", code, room.ExpiresAt);
-            // 立即移除过期房间
-            _rooms.TryRemove(code, out _);
-            _messages.TryRemove(code, out _);
-        }
-        
-        return isValid;
-    }
-
-    /// <summary>
     /// 获取房间状态
     /// </summary>
     public async Task<TextRoomStatus> GetRoomStatusAsync(string code)
@@ -216,19 +161,6 @@ public class TextMessageService : ITextMessageService, IDisposable
     }
 
     /// <summary>
-    /// 获取房间过期时间
-    /// </summary>
-    public async Task<DateTime?> GetRoomExpirationAsync(string code)
-    {
-        if (!_rooms.TryGetValue(code, out var room))
-        {
-            return null;
-        }
-
-        return room.ExpiresAt;
-    }
-
-    /// <summary>
     /// 清理过期的房间和消息
     /// </summary>
     public async Task CleanupExpiredRoomsAsync()
@@ -260,18 +192,6 @@ public class TextMessageService : ITextMessageService, IDisposable
         {
             _logger.LogInformation("文本消息房间清理完成，移除了 {Count} 个房间", roomsToRemove.Count);
         }
-    }
-
-    /// <summary>
-    /// 生成6位房间码
-    /// </summary>
-    private string GenerateRoomCode()
-    {
-        // 只使用大写字母和数字，排除容易混淆的字符：数字0和字母O
-        const string chars = "123456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
-        
-        return new string(Enumerable.Repeat(chars, 6)
-            .Select(s => s[Random.Shared.Next(s.Length)]).ToArray());
     }
 
     /// <summary>

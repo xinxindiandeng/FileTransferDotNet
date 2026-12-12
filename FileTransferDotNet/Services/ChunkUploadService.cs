@@ -238,16 +238,6 @@ public partial class ChunkUploadService : IChunkUploadService
                 var finalFilePath = await MergeChunksAsync(request.RoomCode, request.FileId);
                 session.FinalFilePath = finalFilePath;
                 session.IsCompleted = true;
-
-                try
-                {
-                    await NotifyFileUploadCompleteAsync(request.RoomCode, request.FileId, session.FileName);
-                    _logger.LogInformation("已发送文件上传完成通知: FileId={FileId}, FileName={FileName}", request.FileId, session.FileName);
-                }
-                catch (Exception notifyEx)
-                {
-                    _logger.LogError(notifyEx, "发送文件上传完成通知失败: FileId={FileId}", request.FileId);
-                }
             }
             finally
             {
