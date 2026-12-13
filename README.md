@@ -20,6 +20,24 @@
 - **带宽限速**：旧版 HTTP 上传/下载接口可分别限速（KB/s，0 表示不限），按单连接计算。
 - **一键 HTTPS**：提供 Caddy 反向代理配置，自动签发/续期证书，WebSocket 与上传无需额外配置。
 
+## 界面预览
+
+| 首页（文件发送） | 接收文件 |
+| --- | --- |
+| ![首页](docs/screenshots/home.png) | ![接收文件](docs/screenshots/receive.png) |
+
+| 文字传输 | 桌面共享 |
+| --- | --- |
+| ![文字传输](docs/screenshots/send-text.png) | ![桌面共享](docs/screenshots/desktop-share.png) |
+
+| 文本接收 | API 文档页 |
+| --- | --- |
+| ![文本接收](docs/screenshots/receive-text.png) | ![API 文档页](docs/screenshots/api.png) |
+
+| 登录页 | 移动端（390×844） |
+| --- | --- |
+| ![登录页](docs/screenshots/login.png) | ![移动端首页](docs/screenshots/home-mobile.png) |
+
 ## 技术栈
 
 - .NET 10 / ASP.NET Core MVC
