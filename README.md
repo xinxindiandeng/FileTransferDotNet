@@ -24,19 +24,19 @@
 
 | 首页（文件发送） | 接收文件 |
 | --- | --- |
-| ![首页](docs/screenshots/home.png) | ![接收文件](docs/screenshots/receive.png) |
+| <img src="docs/screenshots/home.png" width="640" alt="首页"> | <img src="docs/screenshots/receive.png" width="640" alt="接收文件"> |
 
 | 文字传输 | 桌面共享 |
 | --- | --- |
-| ![文字传输](docs/screenshots/send-text.png) | ![桌面共享](docs/screenshots/desktop-share.png) |
+| <img src="docs/screenshots/send-text.png" width="640" alt="文字传输"> | <img src="docs/screenshots/desktop-share.png" width="640" alt="桌面共享"> |
 
 | 文本接收 | API 文档页 |
 | --- | --- |
-| ![文本接收](docs/screenshots/receive-text.png) | ![API 文档页](docs/screenshots/api.png) |
+| <img src="docs/screenshots/receive-text.png" width="640" alt="文本接收"> | <img src="docs/screenshots/api.png" width="640" alt="API 文档页"> |
 
 | 登录页 | 移动端（390×844） |
 | --- | --- |
-| ![登录页](docs/screenshots/login.png) | ![移动端首页](docs/screenshots/home-mobile.png) |
+| <img src="docs/screenshots/login.png" width="640" alt="登录页"> | <img src="docs/screenshots/home-mobile.png" width="220" alt="移动端首页"> |
 
 ## 技术栈
 
