@@ -303,6 +303,7 @@ FileTransferDotNet/            # 仓库根目录
 ├── LICENSE
 ├── .gitignore
 ├── docs/dev-notes/            # 历史开发总结（可能已过时，仅供追溯）
+├── docs/screenshots/          # README「界面预览」用的页面截图
 └── FileTransferDotNet/        # ASP.NET Core 项目
     ├── BackgroundServices/    # 旧版分片上传清理后台任务
     ├── Configuration/         # 上传等配置模型

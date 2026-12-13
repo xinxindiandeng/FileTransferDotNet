@@ -12,6 +12,7 @@ uploads/
 .vs/
 .vscode/
 .idea/
+.screenshots/
 *.user
 *.suo
 *.userosscache
