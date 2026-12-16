@@ -47,11 +47,34 @@ public partial class WebRTCService
                 Directory.Delete(roomTempDir, true);
                 _logger.LogInformation("已删除房间临时目录: {RoomTempDir}", roomTempDir);
             }
+
+            // 顺带删掉该取件码的文本消息，避免同码重建后把旧消息当离线消息补发
+            JsonFileStore.Delete(Path.Combine(JsonFileStore.StateRoot, "text", $"{roomCode}.json"));
+
+            // 目录标签与分片上传会话也一并清掉，同码重建时不会读回旧状态
+            _fileIndex.RemoveRoom(roomCode);
+            var sessionDir = Path.Combine(JsonFileStore.StateRoot, "sessions", roomCode);
+            if (Directory.Exists(sessionDir))
+            {
+                Directory.Delete(sessionDir, true);
+            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "清理房间文件失败: {Code}", roomCode);
         }
+    }
+
+    /// <summary>
+    /// 房间目录里是否还有中转文件或进行中的分片
+    /// </summary>
+    private bool HasRoomFiles(string roomCode)
+    {
+        static bool HasEntry(string dir) => Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any();
+
+        var uploadsDir = Path.Combine(_fileUploadConfig.GetUploadsDirectoryPath(), roomCode);
+        var tempDir = Path.Combine(_fileUploadConfig.GetTempDirectoryPath(), "chunks", roomCode);
+        return HasEntry(uploadsDir) || HasEntry(tempDir);
     }
 
     /// <summary>
@@ -94,6 +117,12 @@ public partial class WebRTCService
                 var roomAge = now - room.CreatedAt;
                 if (roomAge.TotalMinutes > _emptyRoomCleanupMinutes) // 使用配置的空房间清理时间
                 {
+                    // 房间目录里还有中转文件时不能删房间，否则会把用户还没下载的文件一起删掉
+                    if (HasRoomFiles(kvp.Key))
+                    {
+                        continue;
+                    }
+
                     shouldRemove = true;
                     reason = "空房间超时";
                 }
@@ -108,20 +137,23 @@ public partial class WebRTCService
         }
 
         // 批量移除过期房间
+        var removed = 0;
         foreach (var roomCode in roomsToRemove)
         {
             if (_rooms.TryRemove(roomCode, out _))
             {
+                removed++;
                 _logger.LogInformation("已清理WebRTC房间: {Code}", roomCode);
                 
                 // 清理房间关联的物理文件
                 DeleteRoomFiles(roomCode);
             }
         }
-        
-        if (roomsToRemove.Count > 0)
+
+        if (removed > 0)
         {
-            _logger.LogInformation("清理完成，移除了 {Count} 个房间", roomsToRemove.Count);
+            PersistRooms();
+            _logger.LogInformation("清理完成，移除了 {Count} 个房间", removed);
         }
     }
 

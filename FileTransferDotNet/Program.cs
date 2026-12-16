@@ -20,6 +20,8 @@ if (args.Contains("--self-test"))
 {
     SafePath.RunSelfTest();
     ThrottledStream.RunSelfTest();
+    JsonFileStore.RunSelfTest();
+    RoomFileIndex.RunSelfTest();
     return;
 }
 
@@ -73,7 +75,8 @@ if (reverseProxyEnabled)
 
 // 添加服务到容器
 builder.Services.AddControllersWithViews(); // 改为支持MVC视图
-builder.Services.AddSignalR();
+// 文本分享上限是 10 万字符（UTF-8 约 300KB），默认 32KB 上限会让超长消息直接掐断连接
+builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 512 * 1024);
 
 // 基础鉴权：登录后写入 Cookie，页面 / API / SignalR 共用同一套授权。
 // 关闭方式：appsettings.json 中 Auth:Enabled = false。

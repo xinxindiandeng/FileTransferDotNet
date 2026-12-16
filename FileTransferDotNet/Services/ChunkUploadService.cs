@@ -2,6 +2,7 @@ using FileTransferDotNet.Models;
 using FileTransferDotNet.Configuration;
 using FileTransferDotNet.Infrastructure;
 using Microsoft.Extensions.Options;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using FileInfo = FileTransferDotNet.Models.FileInfo;
@@ -70,6 +71,9 @@ public partial class ChunkUploadService : IChunkUploadService
     private const long MinChunkSize = 64 * 1024;
     private const long MaxChunkSize = 8 * 1024 * 1024;
 
+    // 大文件读写统一缓冲：配合内存池复用，避免每个请求/合并路径各分配一块
+    private const int FileBufferSize = 64 * 1024;
+
     // 同一文件只允许一个请求执行合并，避免最后两个分片同时触发重复合并。
     private readonly ConcurrentDictionary<string, byte> _mergingSessions = new();
     
@@ -84,6 +88,9 @@ public partial class ChunkUploadService : IChunkUploadService
         
         // 初始化时创建必要的目录
         EnsureDirectoriesExist();
+
+        // 进程重启后恢复未完成的上传会话（分片文件还在就能续传）
+        LoadPersistedSessions();
     }
 
     /// <summary>
@@ -151,6 +158,7 @@ public partial class ChunkUploadService : IChunkUploadService
         Directory.CreateDirectory(tempDir);
 
         _uploadSessions[sessionKey] = session;
+        PersistSession(session);
         
         _logger.LogInformation("分片上传会话创建成功: FileId={FileId}, 临时目录={TempDir}", fileId, tempDir);
         return session;
@@ -193,7 +201,7 @@ public partial class ChunkUploadService : IChunkUploadService
             var chunkFilePath = GetChunkFilePath(request.RoomCode, request.FileId, request.ChunkIndex);
             Directory.CreateDirectory(Path.GetDirectoryName(chunkFilePath)!);
 
-            using (var fileStream = new FileStream(chunkFilePath, FileMode.Create))
+            using (var fileStream = new FileStream(chunkFilePath, FileMode.Create, FileAccess.Write, FileShare.None, FileBufferSize, FileOptions.Asynchronous))
             {
                 await request.Chunk.CopyToAsync(fileStream);
             }
@@ -245,6 +253,9 @@ public partial class ChunkUploadService : IChunkUploadService
             }
         }
 
+        // 会话状态变化（新分片或合并完成）落盘，重启后能接着传
+        PersistSession(session);
+
         var response = CreateUploadResponse(session);
         _logger.LogInformation("分片上传成功: FileId={FileId}, Progress={Progress}%", request.FileId, response.Progress);
         
@@ -294,21 +305,8 @@ public partial class ChunkUploadService : IChunkUploadService
         if (_uploadSessions.TryRemove(sessionKey, out var session))
         {
             _logger.LogInformation("清理上传会话: FileId={FileId}", fileId);
-            
-            // 删除临时分片文件
-            var tempDir = GetTempDirectory(roomCode, fileId);
-            if (Directory.Exists(tempDir))
-            {
-                try
-                {
-                    Directory.Delete(tempDir, true);
-                    _logger.LogInformation("临时目录已删除: {TempDir}", tempDir);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "删除临时目录失败: {TempDir}", tempDir);
-                }
-            }
+            TryDeleteChunkDirectory(roomCode, fileId);
+            DeleteSessionRecord(roomCode, fileId);
         }
         
         return Task.CompletedTask;
@@ -336,19 +334,8 @@ public partial class ChunkUploadService : IChunkUploadService
             {
                 _logger.LogInformation("清理过期会话: FileId={FileId}, LastUpdated={LastUpdated}", 
                     session.FileId, session.LastUpdatedAt);
-                
-                var tempDir = GetTempDirectory(session.RoomCode, session.FileId);
-                if (Directory.Exists(tempDir))
-                {
-                    try
-                    {
-                        Directory.Delete(tempDir, true);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "清理过期会话目录失败: {TempDir}", tempDir);
-                    }
-                }
+                TryDeleteChunkDirectory(session.RoomCode, session.FileId);
+                DeleteSessionRecord(session.RoomCode, session.FileId);
             }
         }
 
@@ -361,21 +348,179 @@ public partial class ChunkUploadService : IChunkUploadService
     }
 
     /// <summary>
-    /// 计算文件MD5哈希值
+    /// 计算文件MD5哈希值：分块异步读取 + 池化缓冲，不会长期占住线程池线程
     /// </summary>
     public async Task<string> ComputeFileHashFromStreamAsync(Stream stream)
     {
-        using (var md5 = MD5.Create())
+        var originalPosition = stream.CanSeek ? stream.Position : 0;
+        if (stream.CanSeek)
         {
-            var originalPosition = stream.Position;
             stream.Position = 0;
-            
-            var hashBytes = await Task.Run(() => md5.ComputeHash(stream));
-            
-            // 恢复流位置
-            stream.Position = originalPosition;
-            
-            return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        var buffer = ArrayPool<byte>.Shared.Rent(FileBufferSize);
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(buffer.AsMemory(0, FileBufferSize))) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            if (stream.CanSeek)
+            {
+                stream.Position = originalPosition;
+            }
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    #region 会话持久化
+
+    /// <summary>
+    /// 会话快照文件：state/sessions/{取件码}/{文件标识}.json
+    /// </summary>
+    private static string SessionPath(string roomCode, string fileId) =>
+        Path.Combine(JsonFileStore.StateRoot, "sessions", roomCode, $"{fileId}.json");
+
+    /// <summary>
+    /// 把会话元数据写盘。分片文件本身还在 temp/chunks 下，这里只记进度。
+    /// ponytail: 每传一个分片整份重写几 KB；同一文件并发传分片时后写可能覆盖先写，
+    /// 重启后表现为个别分片"未上传"，客户端重传即可，不会丢数据。
+    /// </summary>
+    private void PersistSession(ChunkUploadSession session)
+    {
+        if (!SafePath.IsValidCode(session.RoomCode) || !SafePath.IsValidFileName(session.FileId))
+        {
+            return;
+        }
+
+        try
+        {
+            JsonFileStore.Write(SessionPath(session.RoomCode, session.FileId), new UploadSessionRecord
+            {
+                FileId = session.FileId,
+                RoomCode = session.RoomCode,
+                FileName = session.FileName,
+                TotalSize = session.TotalSize,
+                TotalChunks = session.TotalChunks,
+                ChunkSize = session.ChunkSize,
+                FileHash = session.FileHash,
+                UploadedChunkIndexes = session.UploadedChunks.Keys.OrderBy(i => i).ToList(),
+                CreatedAt = session.CreatedAt,
+                LastUpdatedAt = session.LastUpdatedAt,
+                IsCompleted = session.IsCompleted,
+                FinalFilePath = session.FinalFilePath
+            });
+        }
+        catch (Exception ex)
+        {
+            // 落盘失败只影响重启后续传，当前进程内的上传照常
+            _logger.LogWarning(ex, "保存上传会话失败: FileId={FileId}", session.FileId);
         }
     }
+
+    /// <summary>
+    /// 删除会话快照文件
+    /// </summary>
+    private static void DeleteSessionRecord(string roomCode, string fileId)
+    {
+        if (!SafePath.IsValidCode(roomCode) || !SafePath.IsValidFileName(fileId))
+        {
+            return;
+        }
+
+        JsonFileStore.Delete(SessionPath(roomCode, fileId));
+    }
+
+    /// <summary>
+    /// 启动时恢复未过期的会话：分片文件还在的索引才算数；
+    /// 房间已不存在或快照损坏的，连同分片目录一起清掉。
+    /// </summary>
+    private void LoadPersistedSessions()
+    {
+        var sessionsRoot = Path.Combine(JsonFileStore.StateRoot, "sessions");
+        if (!Directory.Exists(sessionsRoot))
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var restored = 0;
+
+        foreach (var file in Directory.EnumerateFiles(sessionsRoot, "*.json", SearchOption.AllDirectories))
+        {
+            var roomCode = Path.GetFileName(Path.GetDirectoryName(file)) ?? string.Empty;
+            var fileId = Path.GetFileNameWithoutExtension(file);
+
+            if (!SafePath.IsValidCode(roomCode) || !SafePath.IsValidFileName(fileId))
+            {
+                JsonFileStore.Delete(file);
+                continue;
+            }
+
+            var record = JsonFileStore.Read<UploadSessionRecord>(file);
+            if (record is null ||
+                now - record.LastUpdatedAt > _sessionTimeout ||
+                !_webrtcService.GetRoomStatus(roomCode).Exists)
+            {
+                JsonFileStore.Delete(file);
+                TryDeleteChunkDirectory(roomCode, fileId);
+                continue;
+            }
+
+            var session = new ChunkUploadSession
+            {
+                FileId = fileId,
+                RoomCode = roomCode,
+                FileName = record.FileName,
+                TotalSize = record.TotalSize,
+                TotalChunks = record.TotalChunks,
+                ChunkSize = record.ChunkSize,
+                FileHash = record.FileHash,
+                CreatedAt = record.CreatedAt,
+                LastUpdatedAt = record.LastUpdatedAt,
+                IsCompleted = record.IsCompleted,
+                FinalFilePath = record.FinalFilePath
+            };
+
+            foreach (var index in record.UploadedChunkIndexes)
+            {
+                if (index < 0 || index >= record.TotalChunks)
+                {
+                    continue;
+                }
+
+                var chunkPath = GetChunkFilePath(roomCode, fileId, index);
+                if (!File.Exists(chunkPath))
+                {
+                    // 分片文件被清理过，索引作废，让客户端重传
+                    continue;
+                }
+
+                session.UploadedChunks[index] = new ChunkInfo
+                {
+                    Index = index,
+                    Size = new System.IO.FileInfo(chunkPath).Length,
+                    FilePath = chunkPath,
+                    UploadedAt = record.LastUpdatedAt
+                };
+            }
+
+            _uploadSessions[GetSessionKey(roomCode, fileId)] = session;
+            restored++;
+        }
+
+        if (restored > 0)
+        {
+            _logger.LogInformation("已恢复分片上传会话: {Count} 个", restored);
+        }
+    }
+
+    #endregion
 }

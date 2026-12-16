@@ -40,7 +40,7 @@ public partial class ChunkUploadService
         try
         {
             // 合并分片
-            using (var mergedStream = new FileStream(partialFilePath, FileMode.Create))
+            using (var mergedStream = new FileStream(partialFilePath, FileMode.Create, FileAccess.Write, FileShare.None, FileBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
                 for (int i = 0; i < session.TotalChunks; i++)
                 {
@@ -54,9 +54,9 @@ public partial class ChunkUploadService
                         throw new FileNotFoundException($"分片文件不存在: {chunkInfo.FilePath}");
                     }
 
-                    using (var chunkStream = new FileStream(chunkInfo.FilePath, FileMode.Open, FileAccess.Read))
+                    using (var chunkStream = new FileStream(chunkInfo.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, FileBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
                     {
-                        await chunkStream.CopyToAsync(mergedStream);
+                        await chunkStream.CopyToAsync(mergedStream, FileBufferSize);
                     }
                 }
             }
@@ -81,6 +81,9 @@ public partial class ChunkUploadService
                 File.Delete(partialFilePath);
             }
         }
+
+        // 分片已经合并进最终文件，立刻释放临时目录，否则同一文件会占双份磁盘直到会话过期。
+        TryDeleteChunkDirectory(roomCode, fileId);
 
         _logger.LogInformation("分片文件合并成功: FileId={FileId}, FinalPath={FinalPath}, Size={Size}", 
             fileId, finalFilePath, new System.IO.FileInfo(finalFilePath).Length);
@@ -131,6 +134,28 @@ public partial class ChunkUploadService
 
     private string GetChunkFilePath(string roomCode, string fileId, int chunkIndex) => 
         Path.Combine(GetTempDirectory(roomCode, fileId), $"chunk_{chunkIndex:D6}");
+
+    /// <summary>
+    /// 删除会话的临时分片目录；目录不存在或正被占用时只告警，不影响主流程。
+    /// </summary>
+    private void TryDeleteChunkDirectory(string roomCode, string fileId)
+    {
+        var tempDir = GetTempDirectory(roomCode, fileId);
+        if (!Directory.Exists(tempDir))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.Delete(tempDir, true);
+            _logger.LogInformation("临时分片目录已删除: {TempDir}", tempDir);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "删除临时分片目录失败: {TempDir}", tempDir);
+        }
+    }
         
     /// <summary>
     /// 获取最终文件路径
@@ -167,12 +192,9 @@ public partial class ChunkUploadService
 
     private async Task<string> ComputeFileHashAsync(string filePath)
     {
-        using (var md5 = MD5.Create())
-        using (var stream = File.OpenRead(filePath))
-        {
-            var hashBytes = await Task.Run(() => md5.ComputeHash(stream));
-            return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
-        }
+        // 复用流式哈希实现，避免两套 MD5 代码各写一遍
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, FileBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        return await ComputeFileHashFromStreamAsync(stream);
     }
 
     #endregion

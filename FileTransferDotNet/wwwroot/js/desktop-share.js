@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var voice = null;              // 语音模块，加入房间后初始化
     var roomCode = null;
     var role = null;              // 'sender' | 'receiver'
+    var reconnectToken = null;    // 加入成功后下发，自动重连时凭它接管自己的角色
     var isRemoteDescriptionSet = false;
     var candidateQueue = [];
     var retryTimer = null;
@@ -112,6 +113,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     connection.on('joined', function (data) {
         roomCode = data.roomCode;
+        reconnectToken = data.reconnectToken;
 
         // 加入成功后两种角色都可以开语音
         if (micToggleBtn) micToggleBtn.classList.remove('d-none');
@@ -179,9 +181,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    // 自动重连是新 connectionId，服务端房间成员已随旧连接清理，凭令牌重新入房
+    connection.onreconnected(function () {
+        if (!roomCode || !role) return;
+
+        connection.invoke('JoinDesktopShareRoom', roomCode, role, reconnectToken).catch(function (error) {
+            console.warn('重连后重新加入房间失败:', error);
+        });
+    });
+
     connection.on('error', function (data) {
         var message = typeof data === 'string' ? data : (data && data.message) || '发生未知错误';
         toast(message, 'error');
+        // 加入被拒（码不存在/角色被占用）时必须放开按钮，否则用户改不了分享码只能刷新
+        if (joinShareBtn) joinShareBtn.disabled = false;
     });
 
     async function flushCandidates() {
@@ -215,7 +228,8 @@ document.addEventListener('DOMContentLoaded', function () {
             var data = await response.json();
             var code = data && data.roomCode;
             if (!code) throw new Error('创建房间返回异常');
-            await connection.invoke('JoinDesktopShareRoom', code, role);
+            // SignalR 不支持可选参数，首次加入也要显式传 null 令牌
+            await connection.invoke('JoinDesktopShareRoom', code, role, null);
         } catch (error) {
             console.error('开始分享失败:', error);
             releaseMedia();
@@ -241,7 +255,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (connection.state !== signalR.HubConnectionState.Connected) {
                 throw new Error('实时连接未建立，请稍后重试');
             }
-            await connection.invoke('JoinDesktopShareRoom', code, role);
+            // SignalR 不支持可选参数，首次加入也要显式传 null 令牌
+            await connection.invoke('JoinDesktopShareRoom', code, role, null);
         } catch (error) {
             console.error('加入失败:', error);
             joinShareBtn.disabled = false;

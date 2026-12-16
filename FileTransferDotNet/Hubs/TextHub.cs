@@ -118,10 +118,6 @@ public class TextHub : Hub
     {
         try
         {
-            // 只记录长度，不把用户正文写进服务器日志
-            _logger.LogInformation("收到文本消息: room={Code}, length={Length}, from={ConnectionId}", 
-                code, message.Length, Context.ConnectionId);
-
             if (string.IsNullOrEmpty(message))
             {
                 await Clients.Caller.SendAsync("error", new
@@ -132,7 +128,11 @@ public class TextHub : Hub
                 return;
             }
 
-            // 文本房间是纯内存存储，单条消息必须有上限，防止一次推送把内存打满。
+            // 只记录长度，不把用户正文写进服务器日志
+            _logger.LogInformation("收到文本消息: room={Code}, length={Length}, from={ConnectionId}", 
+                code, message.Length, Context.ConnectionId);
+
+            // 消息会落盘到 state/text，单条仍必须有上限，防止一次推送把磁盘和内存打满。
             if (!SafePath.IsValidCode(code) || message.Length > 100_000)
             {
                 await Clients.Caller.SendAsync("error", new

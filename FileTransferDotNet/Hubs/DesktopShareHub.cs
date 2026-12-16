@@ -21,7 +21,7 @@ namespace FileTransferDotNet.Hubs
         /// <summary>
         /// 加入桌面共享房间
         /// </summary>
-        public async Task JoinDesktopShareRoom(string roomCode, string role)
+        public async Task JoinDesktopShareRoom(string roomCode, string role, string? reconnectToken = null)
         {
             if (string.IsNullOrEmpty(roomCode))
             {
@@ -52,7 +52,8 @@ namespace FileTransferDotNet.Hubs
                 {
                     Id = _webRTCService.GenerateClientId(),
                     ConnectionId = Context.ConnectionId,
-                    Role = role
+                    Role = role,
+                    ReconnectToken = string.IsNullOrEmpty(reconnectToken) ? Guid.NewGuid().ToString("N") : reconnectToken
                 };
 
                 // 将客户端添加到房间；角色被占用时直接拒绝，避免顶掉已在共享的用户
@@ -76,7 +77,9 @@ namespace FileTransferDotNet.Hubs
                 {
                     roomCode,
                     clientId = clientInfo.Id,
-                    role
+                    role,
+                    // 客户端要存下来：自动重连是新 connectionId，凭它证明是本人
+                    reconnectToken = clientInfo.ReconnectToken
                 });
 
                 // 通知房间内的其他客户端（排除自己）

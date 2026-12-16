@@ -25,16 +25,37 @@ public class RoomController : ControllerBase
     }
 
     /// <summary>
-    /// 创建新房间
+    /// 创建新房间；传入 code 时按自定义取件码创建（已存在且有效则直接复用）
     /// </summary>
     [HttpPost("create-room")]
     [EnableRateLimiting("create-room")]
-    public ActionResult<CreateRoomResponse> CreateRoom()
+    public ActionResult<CreateRoomResponse> CreateRoom([FromQuery] string? code = null)
     {
         try
         {
-            var code = _webrtcService.CreateNewRoom();
-            _logger.LogInformation("创建房间成功: {Code}", code);
+            string roomCode;
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                roomCode = _webrtcService.CreateNewRoom();
+            }
+            else
+            {
+                // 自定义取件码同样受"建房"限流约束，不能借查询接口无限建房
+                if (!SafePath.IsValidCode(code))
+                {
+                    return BadRequest(new ErrorResponse { Success = false, Message = "取件码格式无效" });
+                }
+
+                if (!_webrtcService.RecreateRoomIfNeeded(code))
+                {
+                    _logger.LogWarning("自定义取件码创建被拒绝: {Code}", code);
+                    return StatusCode(429, new ErrorResponse { Success = false, Message = "房间数量已达上限，请稍后重试" });
+                }
+
+                roomCode = code;
+            }
+
+            _logger.LogInformation("创建房间成功: {Code}", roomCode);
 
             // 返回房间的真实有效期，避免客户端拿到 0 小时
             var expirationHours = _configuration.GetValue<int>("RoomSettings:RoomExpirationHours", 24);
@@ -42,7 +63,7 @@ public class RoomController : ControllerBase
             return Ok(new CreateRoomResponse
             {
                 Success = true,
-                RoomCode = code,
+                RoomCode = roomCode,
                 ExpirationHours = expirationHours,
                 Message = $"房间创建成功，有效期{expirationHours}小时"
             });
@@ -89,9 +110,7 @@ public class RoomController : ControllerBase
 
         try
         {
-            // 尝试重建房间（如果已过期）
-            _webrtcService.RecreateRoomIfNeeded(code);
-            
+            // 只读查询：任何 GET 都不能建房，否则绕过 create-room 的限流把房间上限打满
             var status = _webrtcService.GetRoomStatus(code);
             return Ok(status);
         }

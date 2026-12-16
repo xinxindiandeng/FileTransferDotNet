@@ -118,7 +118,8 @@ public partial class ChunkUploadService
                 // 如果提供了哈希，则进行哈希检查
                 if (!string.IsNullOrEmpty(fileHash))
                 {
-                    // 优化：如果文件名以哈希开头，直接判定为匹配，无需读取文件内容
+                    // 只有前缀相同才算同一个文件：客户端已给出哈希，同名同大小但内容不同
+                    // （改过的照片、重新导出的文档）必须重新上传，不能当成秒传把旧文件返回。
                     if (string.Equals(existingIdPrefix, fileHash, StringComparison.OrdinalIgnoreCase))
                     {
                         _logger.LogInformation("发现重复文件(Hash前缀匹配): ExistingFile={ExistingFile}", existingFileName);
@@ -133,29 +134,6 @@ public partial class ChunkUploadService
                             ExistingFileUploadTime = fileInfo.CreationTime,
                             DuplicateAction = "skip"
                         };
-                    }
-
-                    // 只有当哈希前缀不匹配（可能是旧GUID文件），且我们确实需要强一致性检查时，才计算文件Hash
-                    // 但考虑到性能，如果文件名和大小都匹配，我们也可以认为它是同一个文件（弱一致性）
-                    // 为了解决用户反馈的"去重不生效"问题，我们主要依赖上面的"Hash前缀匹配"和下面的"文件名+大小匹配"
-                    
-                    // 如果文件名相同且大小相同，即使前缀不同（旧数据），也认为是同一个文件
-                    if (string.Equals(originalFileName, fileName, StringComparison.OrdinalIgnoreCase))
-                    {
-                         // 这里可以选做：计算Hash确认，或者直接返回
-                         // 为了性能，且满足用户场景（同名同文件），直接返回
-                         _logger.LogInformation("发现重复文件(文件名+大小匹配): ExistingFile={ExistingFile}", existingFileName);
-                         return new FileDeduplicationResult
-                         {
-                             Success = true,
-                             Message = "文件已存在(基于文件名和大小)",
-                             FileExists = true,
-                             ExistingFileId = existingFileName,
-                             ExistingFileName = originalFileName,
-                             ExistingFileSize = fileInfo.Length,
-                             ExistingFileUploadTime = fileInfo.CreationTime,
-                             DuplicateAction = "skip"
-                         };
                     }
                 }
                 // 如果未提供哈希，则进行文件名和大小检查（弱一致性）

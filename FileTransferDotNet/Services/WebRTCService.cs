@@ -19,15 +19,17 @@ public partial class WebRTCService : IWebRTCService, IDisposable
     private readonly Timer _cleanupTimer;
     private readonly IConfiguration _configuration;
     private readonly FileUploadConfiguration _fileUploadConfig;
+    private readonly RoomFileIndex _fileIndex;
     private readonly int _roomExpirationHours;
     private readonly int _emptyRoomCleanupMinutes;
     private readonly int _maxRooms;
 
-    public WebRTCService(ILogger<WebRTCService> logger, IConfiguration configuration, IOptions<FileUploadConfiguration> fileUploadConfig)
+    public WebRTCService(ILogger<WebRTCService> logger, IConfiguration configuration, IOptions<FileUploadConfiguration> fileUploadConfig, RoomFileIndex fileIndex)
     {
         _logger = logger;
         _configuration = configuration;
         _fileUploadConfig = fileUploadConfig.Value;
+        _fileIndex = fileIndex;
         
         // 从配置中读取房间设置
         _roomExpirationHours = _configuration.GetValue<int>("RoomSettings:RoomExpirationHours", 24);
@@ -36,6 +38,8 @@ public partial class WebRTCService : IWebRTCService, IDisposable
         
         _logger.LogInformation("房间配置已加载 - 过期时间: {ExpirationHours}小时, 空房间清理时间: {CleanupMinutes}分钟, 最大房间数: {MaxRooms}", 
             _roomExpirationHours, _emptyRoomCleanupMinutes, _maxRooms);
+
+        LoadPersistedRooms();
         
         // 启动房间清理定时器，每5分钟清理一次过期房间
         _cleanupTimer = new Timer(CleanupExpiredRooms, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
@@ -89,10 +93,88 @@ public partial class WebRTCService : IWebRTCService, IDisposable
             ExpiresAt = DateTime.Now.AddHours(_roomExpirationHours) // 使用配置中的过期时间
         };
         
-        _rooms.TryAdd(code, room);
+        if (!_rooms.TryAdd(code, room))
+        {
+            return;
+        }
+
+        PersistRooms();
 
         _logger.LogInformation("创建WebRTC房间: {Code}, 创建时间: {CreatedAt}, 过期时间: {ExpiresAt} ({ExpirationHours}小时)", 
             code, room.CreatedAt, room.ExpiresAt, _roomExpirationHours);
+    }
+
+    /// <summary>
+    /// 房间索引文件：只存房间码与有效期，几百个房间也就几十 KB。
+    /// </summary>
+    private static string RoomsIndexPath => Path.Combine(JsonFileStore.StateRoot, "rooms.json");
+
+    /// <summary>
+    /// 启动时恢复房间索引：房间码/有效期恢复，客户端连接不恢复（重启后都得重新加入）。
+    /// 已过期的房间顺手把残留文件删掉，避免重启后留下没人认领的目录。
+    /// </summary>
+    private void LoadPersistedRooms()
+    {
+        var records = JsonFileStore.Read<List<RoomRecord>>(RoomsIndexPath);
+        if (records is null || records.Count == 0)
+        {
+            return;
+        }
+
+        var now = DateTime.Now;
+        var restored = 0;
+        var dropped = 0;
+
+        foreach (var record in records)
+        {
+            if (!SafePath.IsValidCode(record.Code))
+            {
+                continue;
+            }
+
+            if (record.ExpiresAt <= now)
+            {
+                DeleteRoomFiles(record.Code);
+                dropped++;
+                continue;
+            }
+
+            if (_rooms.TryAdd(record.Code, new WebRTCRoom
+                {
+                    Code = record.Code,
+                    CreatedAt = record.CreatedAt,
+                    ExpiresAt = record.ExpiresAt
+                }))
+            {
+                restored++;
+            }
+        }
+
+        _logger.LogInformation("房间索引已恢复: {Restored} 个有效房间, {Dropped} 个已过期", restored, dropped);
+
+        // 顺带把过期项从索引里抹掉，下次启动不用再判断
+        if (dropped > 0)
+        {
+            PersistRooms();
+        }
+    }
+
+    /// <summary>
+    /// 把房间索引写回磁盘。只在建房/删房时调用，频率远低于请求量。
+    /// </summary>
+    private void PersistRooms()
+    {
+        try
+        {
+            var records = _rooms.Values
+                .Select(room => new RoomRecord { Code = room.Code, CreatedAt = room.CreatedAt, ExpiresAt = room.ExpiresAt })
+                .ToList();
+            JsonFileStore.Write(RoomsIndexPath, records);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "保存房间索引失败");
+        }
     }
 
     /// <summary>
@@ -100,7 +182,8 @@ public partial class WebRTCService : IWebRTCService, IDisposable
     /// </summary>
     public RoomStatus GetRoomStatus(string code)
     {
-        if (!_rooms.TryGetValue(code, out var room))
+        // 过期房间和不存在一样处理，避免查询接口把过期房间报成"存在"
+        if (!_rooms.TryGetValue(code, out var room) || DateTime.Now > room.ExpiresAt)
         {
             return new RoomStatus
             {
@@ -135,27 +218,27 @@ public partial class WebRTCService : IWebRTCService, IDisposable
 
         lock (room)
         {
+            var occupied = client.Role == "sender" ? room.Sender : room.Receiver;
+
             // 同一角色只允许一个活动连接，避免知道取件码的第三方把发送端/接收端顶掉。
+            // 例外是客户端自己的重连：它带着上次加入时拿到的令牌，此时服务端可能还没发现旧连接已断。
+            var isSelf = occupied == null
+                || occupied.ConnectionId == client.ConnectionId
+                || (!string.IsNullOrEmpty(client.ReconnectToken) && client.ReconnectToken == occupied.ReconnectToken);
+
+            if (!isSelf)
+            {
+                _logger.LogWarning("角色已被占用: {Role} {Code} (现有: {ClientId}, 新: {NewClientId})",
+                    client.Role, code, occupied!.Id, client.Id);
+                return Task.FromResult(false);
+            }
+
             if (client.Role == "sender")
             {
-                if (room.Sender != null && room.Sender.ConnectionId != client.ConnectionId)
-                {
-                    _logger.LogWarning("发送方角色已被占用: {Code} (现有: {ClientId}, 新: {NewClientId})",
-                        code, room.Sender.Id, client.Id);
-                    return Task.FromResult(false);
-                }
-
                 room.Sender = client;
             }
             else if (client.Role == "receiver")
             {
-                if (room.Receiver != null && room.Receiver.ConnectionId != client.ConnectionId)
-                {
-                    _logger.LogWarning("接收方角色已被占用: {Code} (现有: {ClientId}, 新: {NewClientId})",
-                        code, room.Receiver.Id, client.Id);
-                    return Task.FromResult(false);
-                }
-
                 room.Receiver = client;
             }
             else
@@ -181,19 +264,27 @@ public partial class WebRTCService : IWebRTCService, IDisposable
             return Task.CompletedTask;
         }
 
-        if (room.Sender?.Id == clientId)
+        // 与 AddClientToRoomAsync 共用同一把房间锁，避免断线与加入并发时把刚加入的客户端清掉。
+        bool isEmpty;
+        lock (room)
         {
-            room.Sender = null;
-        }
-        if (room.Receiver?.Id == clientId)
-        {
-            room.Receiver = null;
+            if (room.Sender?.Id == clientId)
+            {
+                room.Sender = null;
+            }
+            if (room.Receiver?.Id == clientId)
+            {
+                room.Receiver = null;
+            }
+
+            isEmpty = room.Sender == null && room.Receiver == null;
         }
 
         // 如果房间为空，删除房间
-        if (room.Sender == null && room.Receiver == null)
+        if (isEmpty)
         {
             _rooms.TryRemove(code, out _);
+            PersistRooms();
             _logger.LogInformation("清理WebRTC房间: {Code}", code);
         }
         
@@ -219,6 +310,7 @@ public partial class WebRTCService : IWebRTCService, IDisposable
                 code, room.ExpiresAt, DateTime.Now);
             // 立即移除过期房间
             _rooms.TryRemove(code, out _);
+            PersistRooms();
             DeleteRoomFiles(code);
         }
         

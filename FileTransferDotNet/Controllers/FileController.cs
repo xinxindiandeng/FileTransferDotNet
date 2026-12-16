@@ -243,7 +243,7 @@ public partial class FileController : ControllerBase
     [HttpGet("download-all")]
     [ProducesResponseType(typeof(FileStreamResult), 200)]
     [ProducesResponseType(typeof(ErrorResponse), 404)]
-    public IActionResult DownloadAll([FromQuery] string roomCode)
+    public async Task<IActionResult> DownloadAll([FromQuery] string roomCode)
     {
         if (!SafePath.IsValidCode(roomCode))
         {
@@ -282,8 +282,9 @@ public partial class FileController : ControllerBase
 
                     var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
                     using var entryStream = entry.Open();
-                    using var source = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    source.CopyTo(entryStream);
+                    using var source = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    // 打包几百 MB 时不能让请求线程干等：异步读，压缩写交给线程池
+                    await source.CopyToAsync(entryStream);
                 }
             }
 

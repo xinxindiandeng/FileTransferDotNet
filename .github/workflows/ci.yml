@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 编译（Release，零警告）
+        run: dotnet build FileTransferDotNet/FileTransferDotNet.csproj -c Release
+
+      - name: 内置自检
+        run: dotnet run --project FileTransferDotNet/FileTransferDotNet.csproj -c Release --no-build --no-launch-profile -- --self-test

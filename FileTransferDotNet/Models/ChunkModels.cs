@@ -258,3 +258,37 @@ public class ChunkInfo
     /// </summary>
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// 落盘用的上传会话快照：只存元数据与已上传分片索引，
+/// 分片文件路径由房间码/文件标识/索引推导，重启换机器也不会指错。
+/// </summary>
+public class UploadSessionRecord
+{
+    public string FileId { get; set; } = string.Empty;
+
+    public string RoomCode { get; set; } = string.Empty;
+
+    public string FileName { get; set; } = string.Empty;
+
+    public long TotalSize { get; set; }
+
+    public int TotalChunks { get; set; }
+
+    public long ChunkSize { get; set; }
+
+    public string? FileHash { get; set; }
+
+    /// <summary>
+    /// 已上传分片索引（升序），恢复时逐个确认分片文件还在
+    /// </summary>
+    public List<int> UploadedChunkIndexes { get; set; } = new();
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime LastUpdatedAt { get; set; }
+
+    public bool IsCompleted { get; set; }
+
+    public string? FinalFilePath { get; set; }
+}

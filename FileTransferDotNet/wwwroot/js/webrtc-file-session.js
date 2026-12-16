@@ -56,6 +56,7 @@
         var closed = false;
         var joinError = null;
         var creatingPeer = null;
+        var reconnectToken = null;
 
         // perfect negotiation 状态，和 desktop-share.js 同一套处理方式。
         var makingOffer = false;
@@ -80,12 +81,26 @@
                 .withAutomaticReconnect()
                 .build();
 
-            conn.on('joined', function () {
+            conn.on('joined', function (data) {
                 joined = true;
-                onStatus(role === 'sender' ? '等待接收方输入取件码接入' : '等待发送方接入', 'info');
+                reconnectToken = data && data.reconnectToken;
+
+                // 传输中重连不要覆盖进度提示
+                if (!(dc && dc.readyState === 'open')) {
+                    onStatus(role === 'sender' ? '等待接收方输入取件码接入' : '等待发送方接入', 'info');
+                }
 
                 // 接收方可能已经在房间里：主动查一次，避免错过 peer-joined。
                 if (role === 'sender') checkPeerOnline();
+            });
+
+            // 自动重连是新 connectionId，服务端房间成员已随旧连接清理，凭令牌重新入房。
+            conn.onreconnected(function () {
+                if (closed || !joined) return;
+
+                conn.invoke('JoinDesktopShareRoom', code, role, reconnectToken).catch(function (error) {
+                    console.warn('重连后重新加入房间失败:', error);
+                });
             });
 
             conn.on('peer-joined', function () {
@@ -119,6 +134,9 @@
         }
 
         function checkPeerOnline() {
+            // 通道已打通说明 P2P 正常，重连触发的 joined 不应把连接推倒重建
+            if (dc && dc.readyState === 'open') return;
+
             fetch('/api/room-info?code=' + encodeURIComponent(code))
                 .then(function (res) { return res.ok ? res.json() : null; })
                 .then(function (info) {
@@ -349,12 +367,12 @@
                 throw new Error('实时连接组件未加载');
             }
 
-            // 自定义取件码没有走 create-room，用 room-info 让服务端确保房间存在。
+            // 自定义取件码没有走 create-room，显式建房（该接口受限流约束）。
             if (config.ensureRoom) {
                 try {
-                    await fetch('/api/room-info?code=' + encodeURIComponent(code));
+                    await fetch('/api/create-room?code=' + encodeURIComponent(code), { method: 'POST' });
                 } catch (e) {
-                    /* 查询失败交给后面的加入流程报错 */
+                    /* 建房失败交给后面的加入流程报错 */
                 }
             }
 
@@ -365,7 +383,8 @@
                 throw new Error('连接信令服务失败：' + error.message);
             }
 
-            await connection.invoke('JoinDesktopShareRoom', code, role);
+            // SignalR 不支持可选参数，首次加入也要显式传 null 令牌
+            await connection.invoke('JoinDesktopShareRoom', code, role, null);
 
             if (!joined) {
                 throw new Error(joinError || '加入房间失败');

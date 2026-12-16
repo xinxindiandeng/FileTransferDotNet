@@ -1,3 +1,4 @@
+using FileTransferDotNet.Infrastructure;
 using FileTransferDotNet.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,6 @@ namespace FileTransferDotNet.Services;
 public class TextMessageService : ITextMessageService, IDisposable
 {
     private readonly ConcurrentDictionary<string, TextRoom> _rooms = new();
-    private readonly ConcurrentDictionary<string, List<TextMessage>> _messages = new();
     private readonly ILogger<TextMessageService> _logger;
     private readonly Timer _cleanupTimer;
     private readonly int _roomExpirationHours;
@@ -69,20 +69,26 @@ public class TextMessageService : ITextMessageService, IDisposable
         // 导致 Hub 发来的消息永远保存失败、离线消息也永远为空。这里按需补建房间。
         EnsureRoom(message.RoomCode);
 
-        var roomMessages = _messages.GetOrAdd(message.RoomCode, _ => new List<TextMessage>());
-        lock (roomMessages)
+        // 取件码会拼进文件路径，属于信任边界，非法码直接不落盘。
+        if (!SafePath.IsValidCode(message.RoomCode))
         {
-            roomMessages.Add(message);
-
-            // 纯内存存储，限制单房间消息条数，避免长时间同步把内存撑爆。
-            const int maxMessagesPerRoom = 200;
-            if (roomMessages.Count > maxMessagesPerRoom)
-            {
-                roomMessages.RemoveRange(0, roomMessages.Count - maxMessagesPerRoom);
-            }
+            _logger.LogWarning("拒绝保存非法取件码的文本消息: {Code}", message.RoomCode);
+            return Task.CompletedTask;
         }
 
-        _logger.LogInformation("保存文本消息: 房间={RoomCode}, 消息ID={MessageId}", message.RoomCode, message.Id);
+        // ponytail: 只留最新一条（接收端只用末条），落盘后内存里不留副本；
+        // 十万字符的文本按条数堆积会吃内存，要做历史记录再换成按条追加的日志文件。
+        try
+        {
+            JsonFileStore.Write(MessagePath(message.RoomCode), message);
+            _logger.LogInformation("保存文本消息: 房间={RoomCode}, 消息ID={MessageId}", message.RoomCode, message.Id);
+        }
+        catch (Exception ex)
+        {
+            // 落盘失败不能让实时同步中断，内存里也没有副本，只记录告警
+            _logger.LogWarning(ex, "保存文本消息失败: 房间={RoomCode}", message.RoomCode);
+        }
+
         return Task.CompletedTask;
     }
 
@@ -91,17 +97,23 @@ public class TextMessageService : ITextMessageService, IDisposable
     /// </summary>
     public Task<List<TextMessage>> GetOfflineMessagesAsync(string roomCode)
     {
-        if (!_messages.TryGetValue(roomCode, out var roomMessages))
+        if (!SafePath.IsValidCode(roomCode))
         {
             return Task.FromResult(new List<TextMessage>());
         }
 
-        // 返回所有离线消息（IsOnline为false的消息）；复制时加锁，避免与写入并发。
-        lock (roomMessages)
-        {
-            return Task.FromResult(roomMessages.Where(m => !m.IsOnline).ToList());
-        }
+        // 按需从磁盘读一次（只在接收端加入时调用），常驻内存里不放消息正文。
+        var message = JsonFileStore.Read<TextMessage>(MessagePath(roomCode));
+        return Task.FromResult(message is { IsOnline: false }
+            ? new List<TextMessage> { message }
+            : new List<TextMessage>());
     }
+
+    /// <summary>
+    /// 单个房间的消息文件路径
+    /// </summary>
+    private static string MessagePath(string roomCode) =>
+        Path.Combine(JsonFileStore.StateRoot, "text", $"{roomCode}.json");
 
     /// <summary>
     /// 更新房间在线状态
@@ -184,8 +196,22 @@ public class TextMessageService : ITextMessageService, IDisposable
         foreach (var roomCode in roomsToRemove)
         {
             _rooms.TryRemove(roomCode, out _);
-            _messages.TryRemove(roomCode, out _);
+            JsonFileStore.Delete(MessagePath(roomCode));
             _logger.LogInformation("已清理文本消息房间: {Code}", roomCode);
+        }
+
+        // 再扫一遍残留消息文件：重启后内存里没有房间记录，只能按文件修改时间清理
+        var messageDirectory = Path.Combine(JsonFileStore.StateRoot, "text");
+        if (Directory.Exists(messageDirectory))
+        {
+            var retention = TimeSpan.FromHours(_messageRetentionHours);
+            foreach (var file in Directory.EnumerateFiles(messageDirectory, "*.json"))
+            {
+                if (now - File.GetLastWriteTime(file) > retention)
+                {
+                    JsonFileStore.Delete(file);
+                }
+            }
         }
         
         if (roomsToRemove.Count > 0)

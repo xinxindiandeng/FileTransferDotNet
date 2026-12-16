@@ -115,6 +115,15 @@ document.addEventListener('DOMContentLoaded', function () {
         if (fetchTextBtn) fetchTextBtn.disabled = false;
     });
 
+    // 自动重连拿到的是新 connectionId，服务端房间成员已随旧连接清理，必须重新加入才能继续同步。
+    connection.onreconnected(function () {
+        if (!currentRoomCode) return;
+
+        connection.invoke('JoinTextRoom', currentRoomCode, isSender ? 'sender' : 'receiver').catch(function (error) {
+            console.error('重连后重新加入房间失败:', error);
+        });
+    });
+
     // ------------------------------ 发送端 ------------------------------
     async function sendCurrentText() {
         if (!isSender || !currentRoomCode || !sendTextArea) return;

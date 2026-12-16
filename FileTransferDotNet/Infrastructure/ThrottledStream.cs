@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.IO.Pipelines;
 using Microsoft.AspNetCore.Http.Features;
@@ -198,16 +199,24 @@ internal sealed class ThrottledResponseBodyFeature : IHttpResponseBodyFeature
 
         file.Seek(offset, SeekOrigin.Begin);
 
-        var buffer = new byte[64 * 1024];
+        // 缓冲从内存池借，限速下载是并发最高的路径，不该每次请求都新分配一块
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         var remaining = count ?? (file.Length - offset);
 
-        while (remaining > 0)
+        try
         {
-            var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), cancellationToken);
-            if (read == 0) break;
+            while (remaining > 0)
+            {
+                var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), cancellationToken);
+                if (read == 0) break;
 
-            await _stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            remaining -= read;
+                await _stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                remaining -= read;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
