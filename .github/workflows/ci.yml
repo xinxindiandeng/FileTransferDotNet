@@ -83,6 +83,8 @@ jobs:
       - name: 创建 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          # 这个 job 不 checkout，gh 没有 .git 可推断仓库，必须显式指定
+          GH_REPO: ${{ github.repository }}
         run: |
           set -uo pipefail
           # 失败时把 gh 的真实报错写进注解（未登录也能在运行页看到），并让重跑可复用同一个 tag
