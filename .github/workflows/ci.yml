@@ -5,9 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
-# 打 tag 时用内置 GITHUB_TOKEN 创建 Release 并上传附件
+# contents: 打 tag 时创建 Release；packages: 推 Docker 镜像到 GHCR
 permissions:
   contents: write
+  packages: write
 
 jobs:
   test:
@@ -29,9 +30,14 @@ jobs:
       - name: 运行测试
         run: dotnet test FileTransferDotNet.Tests/FileTransferDotNet.Tests.csproj -c Release --logger "console;verbosity=normal"
 
-  release:
+  # 三种平台的自包含单文件产物；矩阵并发跑，互不影响
+  packages:
     needs: test
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, linux-x64, osx-x64, osx-arm64]
     steps:
       - uses: actions/checkout@v4
 
@@ -39,30 +45,70 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: 发布 win-x64 单文件版本
+      - name: 发布 ${{ matrix.rid }} 单文件版本
         run: >
           dotnet publish FileTransferDotNet/FileTransferDotNet.csproj
-          -c Release -r win-x64 --self-contained true
+          -c Release -r ${{ matrix.rid }} --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -o dist/win-x64
+          -o dist/${{ matrix.rid }}
 
-      # 先打包：Actions 产物和 Release 附件共用同一个 zip，下载后解压即用
-      - name: 打包 zip
-        run: cd dist && zip -r filetransfer-win-x64.zip win-x64
+      # Windows 用 zip；类 Unix 用 tar.gz，解压后保留可执行权限，不用手动 chmod
+      - name: 打包
+        run: |
+          cd dist
+          if [ "${{ matrix.rid }}" = "win-x64" ]; then
+            zip -r "filetransfer-${{ matrix.rid }}.zip" "${{ matrix.rid }}"
+          else
+            tar -czf "filetransfer-${{ matrix.rid }}.tar.gz" "${{ matrix.rid }}"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: filetransfer-win-x64-release
-          path: dist/filetransfer-win-x64.zip
+          name: filetransfer-${{ matrix.rid }}
+          path: dist/filetransfer-${{ matrix.rid }}.*
           retention-days: 30
 
-      # 推 v* 标签时创建 GitHub Release，附件就是上面那个 zip（可在 Releases 页直接下载）
+  # 推 v* 标签时把各平台产物挂到 GitHub Release，Releases 页可直接下载
+  release:
+    needs: packages
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: filetransfer-*
+          merge-multiple: true
+          path: release
+
       - name: 创建 GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "${{ github.ref_name }}"
-          dist/filetransfer-win-x64.zip
+          gh release create "${{ github.ref_name }}" release/*
           --title "文件快传 ${{ github.ref_name }}"
-          --notes "win-x64 自包含单文件版本，解压后运行 FileTransferDotNet.exe 即可，首次部署请修改 appsettings.json 中的 Auth:Password。"
+          --notes "自包含单文件版本（无需安装 .NET）：Windows 下载 zip，Linux / macOS 下载 tar.gz 解压后执行。Docker 镜像：ghcr.io/xinxindiandeng/filetransferdotnet:latest。首次部署请修改 appsettings.json 中的 Auth:Password。"
+
+  # Docker 镜像：每次跑到 test 之后都构建，push 事件（分支/标签）才推送到 GHCR
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 计算镜像名（GHCR 要求全小写）
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: 构建镜像
+        run: docker build -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA::7}" .
+
+      - name: 打版本标签
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: docker tag "$IMAGE:latest" "$IMAGE:${GITHUB_REF_NAME}"
+
+      - name: 登录 GHCR
+        if: github.event_name == 'push'
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: 推送镜像
+        if: github.event_name == 'push'
+        run: docker push --all-tags "$IMAGE"

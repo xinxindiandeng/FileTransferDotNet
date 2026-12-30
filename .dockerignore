@@ -1,0 +1,10 @@
+.git
+.gitignore
+.github
+**/bin
+**/obj
+dist
+docs
+.screenshots
+FileTransferDotNet.Tests
+*.md
