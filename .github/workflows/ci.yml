@@ -111,4 +111,13 @@ jobs:
 
       - name: 推送镜像
         if: github.event_name == 'push'
-        run: docker push --all-tags "$IMAGE"
+        run: |
+          # 逐个 tag 推送：--all-tags 在旧客户端上不可用，失败时把真实报错写进注解，未登录也能看到原因
+          for tag in $(docker image ls "$IMAGE" --format '{{.Tag}}'); do
+            echo "推送 $IMAGE:$tag"
+            if ! docker push "$IMAGE:$tag" > "push-$tag.log" 2>&1; then
+              cat "push-$tag.log"
+              echo "::error::docker push $IMAGE:$tag 失败：$(tail -n 3 "push-$tag.log" | tr '\n' ' ')"
+              exit 1
+            fi
+          done
