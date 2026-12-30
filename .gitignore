@@ -4,9 +4,12 @@ obj/
 dist/
 publish/
 out/
+TestResults/
 
 # 运行时数据：房间文件、分片临时文件（不进仓库）
 uploads/
+state/
+temp/
 
 # IDE / 工具
 .vs/
