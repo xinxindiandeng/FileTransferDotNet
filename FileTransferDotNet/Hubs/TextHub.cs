@@ -143,6 +143,18 @@ public class TextHub : Hub
                 return;
             }
 
+            // 房间必须存在：否则任意取件码都能在 state/text 下落一条消息、并在内存里建出文本房间，
+            // 一个已登录连接就能把磁盘和房间表刷爆（JoinTextRoom 已经校验过，这里是对称的写侧校验）。
+            if (!_webrtcService.GetRoomStatus(code).Exists)
+            {
+                await Clients.Caller.SendAsync("error", new
+                {
+                    type = "error",
+                    message = "房间不存在或已过期"
+                });
+                return;
+            }
+
             // 接收方不在线时标记为离线消息，接收方加入后由 OfflineMessages 事件补发
             var textRoomStatus = await _textMessageService.GetRoomStatusAsync(code);
 

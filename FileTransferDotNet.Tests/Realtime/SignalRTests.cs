@@ -125,6 +125,21 @@ public class SignalRTests : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task TextHub_SendToUnknownRoom_ReportsErrorAndDoesNotPersist()
+    {
+        var code = TestData.NewCode(10);
+        await using var client = Connect("/textHub");
+        var error = ExpectAsync<JsonElement>(client, "error");
+        await client.StartAsync();
+
+        await client.InvokeAsync("SendTextMessage", code, "没有房间的消息");
+
+        Assert.Equal("房间不存在或已过期", (await error).GetProperty("message").GetString());
+        // 房间不存在就不该落盘：否则任意取件码都能往 state/text 下堆消息文件
+        Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "state", "text", $"{code}.json")));
+    }
+
+    [Fact]
     public async Task DesktopHub_SecondSenderIsRejected()
     {
         var code = CreateRoom();

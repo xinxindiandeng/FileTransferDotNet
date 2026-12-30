@@ -65,16 +65,16 @@ public class TextMessageService : ITextMessageService, IDisposable
     /// </summary>
     public Task SaveMessageAsync(TextMessage message)
     {
-        // 文本房间与文件房间共用同一取件码空间，但本服务原先只认自己创建的房间，
-        // 导致 Hub 发来的消息永远保存失败、离线消息也永远为空。这里按需补建房间。
-        EnsureRoom(message.RoomCode);
-
         // 取件码会拼进文件路径，属于信任边界，非法码直接不落盘。
         if (!SafePath.IsValidCode(message.RoomCode))
         {
             _logger.LogWarning("拒绝保存非法取件码的文本消息: {Code}", message.RoomCode);
             return Task.CompletedTask;
         }
+
+        // 文本房间与文件房间共用同一取件码空间，但本服务原先只认自己创建的房间，
+        // 导致 Hub 发来的消息永远保存失败、离线消息也永远为空。这里按需补建房间。
+        EnsureRoom(message.RoomCode);
 
         // ponytail: 只留最新一条（接收端只用末条），落盘后内存里不留副本；
         // 十万字符的文本按条数堆积会吃内存，要做历史记录再换成按条追加的日志文件。
