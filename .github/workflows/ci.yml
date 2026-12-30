@@ -83,10 +83,25 @@ jobs:
       - name: 创建 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "${{ github.ref_name }}" release/*
-          --title "文件快传 ${{ github.ref_name }}"
-          --notes "自包含单文件版本（无需安装 .NET）：Windows 下载 zip，Linux / macOS 下载 tar.gz 解压后执行。Docker 镜像：ghcr.io/xinxindiandeng/filetransferdotnet:latest。首次部署请修改 appsettings.json 中的 Auth:Password。"
+        run: |
+          set -uo pipefail
+          # 失败时把 gh 的真实报错写进注解（未登录也能在运行页看到），并让重跑可复用同一个 tag
+          run_gh() {
+            if ! out=$("$@" 2>&1); then
+              echo "$out"
+              echo "::error::$(echo "$out" | tail -n 4 | tr '\n' ' ')"
+              exit 1
+            fi
+            echo "$out"
+          }
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            run_gh gh release create "$GITHUB_REF_NAME" \
+              --title "文件快传 $GITHUB_REF_NAME" \
+              --notes "自包含单文件版本（无需安装 .NET）：Windows 下载 zip，Linux / macOS 下载 tar.gz 解压后执行。Docker 镜像：ghcr.io/xinxindiandeng/filetransferdotnet:latest。首次部署请修改 appsettings.json 中的 Auth:Password。"
+          fi
+          for f in release/*; do
+            run_gh gh release upload "$GITHUB_REF_NAME" "$f" --clobber
+          done
 
   # Docker 镜像：每次跑到 test 之后都构建，push 事件（分支/标签）才推送到 GHCR
   docker:
