@@ -48,8 +48,17 @@ public static class JsonFileStore
         Directory.CreateDirectory(directory);
 
         var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
-        File.WriteAllText(tempPath, content);
-        File.Move(tempPath, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(tempPath, content);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch
+        {
+            // 写盘或改名失败时临时文件必须清掉，否则状态目录会攒下一堆 .tmp 垃圾
+            Delete(tempPath);
+            throw;
+        }
     }
 
     /// <summary>

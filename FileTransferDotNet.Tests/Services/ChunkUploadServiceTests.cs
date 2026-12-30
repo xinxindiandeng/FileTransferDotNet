@@ -146,6 +146,29 @@ public class ChunkUploadServiceTests
     }
 
     [Fact]
+    public async Task UploadChunk_SizeNotMatchingSession_IsRejectedAndNotWritten()
+    {
+        using var harness = new Harness();
+        var code = TestData.NewCode();
+        // 会话声明 64KB + 1KB 两片：每片大小由会话决定，客户端不能自报
+        var session = await harness.Service.StartUploadSessionAsync(code, "a.bin", ChunkSize + 1024, 2, ChunkSize);
+
+        // 中间分片塞双倍数据：合并后会超出声明大小（也就能绕开文件大小上限）
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => harness.Service.UploadChunkAsync(Request(code, session.FileId, "a.bin", 0, 2, TestData.Bytes(2 * ChunkSize))));
+        // 最后一片必须正好是剩余字节数
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => harness.Service.UploadChunkAsync(Request(code, session.FileId, "a.bin", 1, 2, TestData.Bytes(ChunkSize))));
+
+        Assert.False(File.Exists(Path.Combine(harness.ChunkDir(code, session.FileId), "chunk_000000")), "大小不符的分片不能被写入");
+        var status = await harness.Service.GetUploadStatusAsync(code, session.FileId);
+        Assert.Empty(status.UploadedChunkIndexes);
+
+        var accepted = await harness.Service.UploadChunkAsync(Request(code, session.FileId, "a.bin", 0, 2, TestData.Bytes(ChunkSize)));
+        Assert.Equal(1, accepted.UploadedChunks);
+    }
+
+    [Fact]
     public async Task UploadChunk_HashMismatch_RejectsAndDeletesChunk()
     {
         using var harness = new Harness();

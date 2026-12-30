@@ -185,9 +185,12 @@ public partial class ChunkUploadService : IChunkUploadService
             throw new ArgumentOutOfRangeException(nameof(request.ChunkIndex), "分片索引超出范围");
         }
 
-        if (request.Chunk.Length > MaxChunkSize)
+        // 分片大小必须与会话声明的分片边界一致：只限制单片上限不够，
+        // 用小 totalSize 开会话、每片塞 MaxChunkSize 就能合并出远超大小上限的文件。
+        var expectedChunkLength = Math.Min(session.ChunkSize, session.TotalSize - (long)request.ChunkIndex * session.ChunkSize);
+        if (request.Chunk.Length != expectedChunkLength)
         {
-            throw new ArgumentException("分片大小超出允许范围");
+            throw new ArgumentException($"分片大小与会话不一致: 期望 {expectedChunkLength} 字节，实际 {request.Chunk.Length} 字节");
         }
 
         var alreadyUploaded = session.UploadedChunks.ContainsKey(request.ChunkIndex);

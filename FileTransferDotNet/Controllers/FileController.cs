@@ -120,23 +120,15 @@ public partial class FileController : ControllerBase
 
         try
         {
-            // 验证房间是否存在，如果不存在则尝试重建
+            // 只读接口不建房：GET 顺手重建会绕过 create-room 的限流，把房间数量刷到上限。
             var roomStatus = _webrtcService.GetRoomStatus(roomCode);
             if (!roomStatus.Success || !roomStatus.Exists)
             {
-                // 尝试重新创建房间
-                var recreated = _webrtcService.RecreateRoomIfNeeded(roomCode);
-                if (!recreated)
+                return NotFound(new ErrorResponse
                 {
-                    return NotFound(new ErrorResponse
-                    {
-                        Success = false,
-                        Message = "房间不存在或已过期"
-                    });
-                }
-                
-                // 重新获取房间状态
-                roomStatus = _webrtcService.GetRoomStatus(roomCode);
+                    Success = false,
+                    Message = "房间不存在或已过期"
+                });
             }
 
             var uploadsDir = Path.Combine(_fileUploadConfig.GetUploadsDirectoryPath(), roomCode);

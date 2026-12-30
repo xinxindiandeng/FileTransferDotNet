@@ -59,6 +59,18 @@ public class JsonFileStoreTests : IDisposable
     }
 
     [Fact]
+    public void WriteText_Failure_LeavesNoTempFile()
+    {
+        // 目标路径被目录占用，Move 必然失败；失败分支必须把 .tmp 清掉，否则状态目录会一直长
+        Directory.CreateDirectory(_dir);
+        Directory.CreateDirectory(File1);
+
+        Assert.ThrowsAny<Exception>(() => JsonFileStore.WriteText(File1, "x"));
+
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
+
+    [Fact]
     public void Delete_MissingFile_DoesNotThrow()
     {
         JsonFileStore.Delete(Path.Combine(_dir, "never-existed.json"));

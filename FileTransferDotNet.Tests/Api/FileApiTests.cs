@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace FileTransferDotNet.Tests.Api;
@@ -190,6 +191,20 @@ public class FileApiTests : IClassFixture<TestApp>
         using var client = _app.CreateClient();
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/files/list?roomCode=..%2Fx")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/files/list")).StatusCode);
+    }
+
+    [Fact]
+    public async Task List_UnknownRoom_Returns404_AndDoesNotCreateRoom()
+    {
+        using var client = _app.CreateClient();
+        var code = TestData.NewCode();
+
+        var response = await client.GetAsync($"/api/files/list?roomCode={code}");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // GET 只读：顺手建房会绕过 create-room 的限流，把房间数量刷到上限
+        var rooms = _app.Services.GetRequiredService<FileTransferDotNet.Services.IWebRTCService>();
+        Assert.False(rooms.IsRoomValid(code));
     }
 
     [Fact]
