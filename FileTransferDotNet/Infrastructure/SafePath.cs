@@ -48,7 +48,8 @@ public static class SafePath
     /// <summary>把客户端提供的文件名压成安全的单段文件名，保留中文与空格。</summary>
     public static string SanitizeFileName(string? name)
     {
-        var baseName = Path.GetFileName(name ?? string.Empty);
+        // 先统一分隔符：Linux 上 Path.GetFileName 不认 "\"，同一输入会得到与 Windows 不同的结果
+        var baseName = Path.GetFileName((name ?? string.Empty).Replace('\\', '/'));
         var invalid = Path.GetInvalidFileNameChars();
         var cleaned = new string(baseName.Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray()).Trim();
 

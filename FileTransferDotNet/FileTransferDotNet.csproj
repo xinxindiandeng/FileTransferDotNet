@@ -12,4 +12,9 @@
     <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.4" />
   </ItemGroup>
 
+  <!-- 限速流与响应体包装是 internal，测试需要直接验证其节奏与分配 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FileTransferDotNet.Tests" />
+  </ItemGroup>
+
 </Project>

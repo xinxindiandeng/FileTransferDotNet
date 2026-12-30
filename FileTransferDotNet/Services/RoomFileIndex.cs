@@ -33,6 +33,9 @@ public class RoomFileIndex
     private readonly ILogger<RoomFileIndex> _logger;
     private readonly ConcurrentDictionary<string, RoomState> _rooms = new(StringComparer.OrdinalIgnoreCase);
 
+    // GetOrAdd 传方法组每次调用都会新建一个委托；Get 是列表/下载的热路径，缓存成静态字段后零分配
+    private static readonly Func<string, RoomState> LoadRoomFactory = LoadRoom;
+
     public RoomFileIndex(ILogger<RoomFileIndex> logger)
     {
         _logger = logger;
@@ -87,7 +90,7 @@ public class RoomFileIndex
     /// </summary>
     private RoomState Room(string roomCode)
     {
-        return _rooms.GetOrAdd(roomCode, LoadRoom);
+        return _rooms.GetOrAdd(roomCode, LoadRoomFactory);
     }
 
     private static string LogPath(string roomCode) =>

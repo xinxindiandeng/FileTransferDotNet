@@ -15,6 +15,9 @@ namespace FileTransferDotNet.Services;
 public partial class WebRTCService : IWebRTCService, IDisposable
 {
     private readonly ConcurrentDictionary<string, WebRTCRoom> _rooms = new();
+
+    /// <summary>客户端 ID 的进程内自增序号，与毫秒时间戳组合成唯一 ID。</summary>
+    private long _clientIdSequence;
     private readonly ILogger<WebRTCService> _logger;
     private readonly Timer _cleanupTimer;
     private readonly IConfiguration _configuration;
@@ -367,7 +370,9 @@ public partial class WebRTCService : IWebRTCService, IDisposable
     /// </summary>
     public string GenerateClientId()
     {
-        return $"webrtc_client_{DateTimeOffset.Now.ToUnixTimeMilliseconds()}_{Random.Shared.Next(1000, 9999)}";
+        // 原来用"毫秒时间戳 + 1~9999 随机数"，同一毫秒内并发加入时只有 9000 种取值，会撞号。
+        // 客户 ID 是房间内的身份凭据，撞号会导致断线时移除掉别人，改为进程内自增序号保证唯一。
+        return $"webrtc_client_{DateTimeOffset.Now.ToUnixTimeMilliseconds()}_{Interlocked.Increment(ref _clientIdSequence)}";
     }
 
     /// <summary>

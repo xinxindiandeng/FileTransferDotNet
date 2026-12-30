@@ -366,3 +366,9 @@ app.Logger.LogInformation("按 Ctrl+C 停止服务器");
 
 app.Urls.Add(urls);
 app.Run();
+
+/// <summary>
+/// 供集成测试（WebApplicationFactory）引用的入口类型；
+/// 顶级语句生成的 Program 默认是 internal，测试项目看不到。
+/// </summary>
+public partial class Program { }

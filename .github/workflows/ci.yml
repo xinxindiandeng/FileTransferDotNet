@@ -3,9 +3,10 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  build-and-self-test:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,8 +15,35 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: 编译（Release，零警告）
+      - name: 编译应用（Release）
         run: dotnet build FileTransferDotNet/FileTransferDotNet.csproj -c Release
 
       - name: 内置自检
         run: dotnet run --project FileTransferDotNet/FileTransferDotNet.csproj -c Release --no-build --no-launch-profile -- --self-test
+
+      # 全链路测试：安全/边界/并发/性能/GC/线程调度 + 接口与 SignalR 集成
+      - name: 运行测试
+        run: dotnet test FileTransferDotNet.Tests/FileTransferDotNet.Tests.csproj -c Release --logger "console;verbosity=normal"
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 发布 win-x64 单文件版本
+        run: >
+          dotnet publish FileTransferDotNet/FileTransferDotNet.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -o dist/win-x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: filetransfer-win-x64-release
+          path: dist/win-x64
+          retention-days: 30
