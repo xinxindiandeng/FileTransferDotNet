@@ -238,6 +238,11 @@ public partial class ChunkUploadService : IChunkUploadService
                     }
                 }
             }
+            catch (IOException) when (session.UploadedChunks.ContainsKey(request.ChunkIndex) || session.IsCompleted)
+            {
+                // 合并把临时目录收走后才到达的重复分片（超时重传）：文件已在最终位置，按成功处理
+                _logger.LogWarning("合并已清理分片目录，忽略迟到的重复分片: FileId={FileId}, ChunkIndex={ChunkIndex}", request.FileId, request.ChunkIndex);
+            }
             finally
             {
                 // 成功改名后临时文件已不存在；被拒绝或丢弃时清掉自己那份

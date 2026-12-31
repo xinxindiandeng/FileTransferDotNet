@@ -33,8 +33,18 @@ jobs:
         run: dotnet run --project FileTransferDotNet/FileTransferDotNet.csproj -c Release --no-build --no-launch-profile -- --self-test
 
       # 全链路测试：安全/边界/并发/性能/GC/线程调度 + 接口与 SignalR 集成
+      # Actions 日志要登录才能看，失败时把失败块写成注解，未登录也能直接看到哪个用例红了
       - name: 运行测试
-        run: dotnet test FileTransferDotNet.Tests/FileTransferDotNet.Tests.csproj -c Release --logger "console;verbosity=normal"
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test FileTransferDotNet.Tests/FileTransferDotNet.Tests.csproj -c Release --logger "console;verbosity=normal" 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            message=$(grep -E "^\s+(Failed|失败) |\[FAIL\]|Error Message|Assert\.|Expected:|Actual:|System\." test.log | head -n 40 | tr '\n' '|')
+            echo "::error::测试失败: ${message:-详见 test.log}"
+          fi
+          exit "$status"
 
   # 三种平台的自包含单文件产物；矩阵并发跑，互不影响
   packages:

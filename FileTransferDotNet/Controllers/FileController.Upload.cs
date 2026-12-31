@@ -166,19 +166,32 @@ public partial class FileController
                 ?? throw new InvalidOperationException("非法的文件路径");
             _logger.LogInformation("文件保存路径: {FilePath}", filePath);
 
-            // 保存文件
+            // 保存文件：直接写最终文件名会让并发的列表/打包下载读到半截文件
+            // （对方用 FileShare.None 打开还会直接 500）。先写房间内唯一的 .part，
+            // 写完再原子改名；列表与打包下载本来就过滤 .part。
+            // 前缀不能是 "{哈希}_"：去重逻辑按前缀匹配，否则半成品会被当成秒传目标返回。
+            var partialPath = Path.Combine(uploadsDir, $".upload-{Guid.NewGuid():N}.part");
             try
             {
-                using (var stream = new FileStream(filePath, FileMode.Create))
+                using (var stream = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, _fileUploadConfig.BufferSizeBytes, FileOptions.Asynchronous))
                 {
                     await file.CopyToAsync(stream);
                 }
+
+                System.IO.File.Move(partialPath, filePath, overwrite: true);
                 _logger.LogInformation("文件保存成功: {FilePath}, 大小: {Size} bytes", filePath, file.Length);
             }
             catch (Exception saveEx)
             {
                 _logger.LogError(saveEx, "文件保存失败: {FilePath}", filePath);
                 throw new Exception($"文件保存失败: {saveEx.Message}", saveEx);
+            }
+            finally
+            {
+                if (System.IO.File.Exists(partialPath))
+                {
+                    System.IO.File.Delete(partialPath);
+                }
             }
 
             if (!string.IsNullOrEmpty(relativeDirectory))
