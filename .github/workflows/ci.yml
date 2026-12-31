@@ -12,7 +12,13 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Windows 与 Linux 都要跑：路径拼接、文件锁、路径分隔符在两边行为不同
+    # macOS runner 资源紧张、排队久，先跳过，需要时把下面的 macos-latest 打开
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 

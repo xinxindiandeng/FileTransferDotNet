@@ -1,9 +1,11 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FileTransferDotNet.Configuration;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Xunit;
 
 namespace FileTransferDotNet.Tests;
 
@@ -133,3 +135,79 @@ internal sealed record ChunkUploadDto(bool Success, string FileId, int UploadedC
 internal sealed record ChunkSessionDto(string FileId, string FileName, long TotalSize, int TotalChunks, long ChunkSize);
 
 internal sealed record UploadStatusDto(bool Success, string FileId, bool IsCompleted, double Progress, List<int> UploadedChunkIndexes, List<int> MissingChunkIndexes);
+
+/// <summary>
+/// 分片上传的请求构造，多个测试类共用。
+/// </summary>
+internal static class TestChunks
+{
+    /// <summary>测试统一用最小分片尺寸：分片越小请求越多，越容易压出并发问题。</summary>
+    public const int ChunkSize = 64 * 1024;
+
+    public static async Task<ChunkSessionDto> StartAsync(HttpClient client, string roomCode, string fileName, long totalSize)
+    {
+        var response = await client.PostAsync("/api/files/start-chunk-upload", StartForm(roomCode, fileName, totalSize));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await TestData.ReadJsonAsync<ChunkSessionDto>(response);
+    }
+
+    public static MultipartFormDataContent StartForm(string roomCode, string fileName, long totalSize, string? fileHash = null)
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(roomCode), "roomCode" },
+            { new StringContent(fileName), "fileName" },
+            { new StringContent(totalSize.ToString()), "totalSize" },
+            { new StringContent(ChunkSize.ToString()), "chunkSize" }
+        };
+
+        if (fileHash is not null)
+        {
+            form.Add(new StringContent(fileHash), "fileHash");
+        }
+
+        return form;
+    }
+
+    /// <summary>传第 index 片，内容从 content 里切。</summary>
+    public static Task<HttpResponseMessage> UploadAsync(
+        HttpClient client,
+        string roomCode,
+        ChunkSessionDto session,
+        byte[] content,
+        int index,
+        string? chunkHash = null,
+        string? fileHash = null)
+    {
+        var offset = index * ChunkSize;
+        var slice = content[offset..Math.Min(offset + ChunkSize, content.Length)];
+        return UploadRawAsync(client, roomCode, session.FileId, session.FileName, slice, index, session.TotalChunks, ChunkSize, content.Length, chunkHash, fileHash);
+    }
+
+    /// <summary>任意分片内容：越界索引、超大分片、哈希不符这些用例要自己控制字节。</summary>
+    public static Task<HttpResponseMessage> UploadRawAsync(
+        HttpClient client,
+        string roomCode,
+        string fileId,
+        string fileName,
+        byte[] slice,
+        int index,
+        int totalChunks,
+        long chunkSize,
+        long totalSize,
+        string? chunkHash = null,
+        string? fileHash = null) =>
+        client.PostAsync("/api/files/upload-chunk", TestData.FileForm(
+            "chunk",
+            "chunk.bin",
+            slice,
+            ("roomCode", roomCode),
+            ("fileId", fileId),
+            ("fileName", fileName),
+            ("chunkIndex", index.ToString()),
+            ("totalChunks", totalChunks.ToString()),
+            ("chunkSize", chunkSize.ToString()),
+            ("totalSize", totalSize.ToString()),
+            ("chunkHash", chunkHash),
+            ("fileHash", fileHash)));
+}

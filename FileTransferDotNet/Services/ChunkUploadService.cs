@@ -200,23 +200,50 @@ public partial class ChunkUploadService : IChunkUploadService
         }
         else
         {
-            // 保存分片文件
+            // 保存分片文件：客户端超时重试时同一个分片会并发到达，两个请求同时用
+            // FileShare.None 抢同一个文件名会直接 500。这里各写各的唯一临时文件再改名，
+            // 先落盘者生效，后来者发现目标已存在就丢弃自己那份（内容等价）。
+            // ponytail: 不做每分片加锁；同一分片并发写不同内容属于客户端错误，以先落盘者为准。
             var chunkFilePath = GetChunkFilePath(request.RoomCode, request.FileId, request.ChunkIndex);
             Directory.CreateDirectory(Path.GetDirectoryName(chunkFilePath)!);
+            var tempChunkPath = $"{chunkFilePath}.{Guid.NewGuid():N}.tmp";
 
-            using (var fileStream = new FileStream(chunkFilePath, FileMode.Create, FileAccess.Write, FileShare.None, FileBufferSize, FileOptions.Asynchronous))
+            try
             {
-                await request.Chunk.CopyToAsync(fileStream);
-            }
-
-            // 验证分片哈希（如果提供）
-            if (!string.IsNullOrEmpty(request.ChunkHash))
-            {
-                var actualHash = await ComputeFileHashAsync(chunkFilePath);
-                if (!string.Equals(actualHash, request.ChunkHash, StringComparison.OrdinalIgnoreCase))
+                using (var fileStream = new FileStream(tempChunkPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileBufferSize, FileOptions.Asynchronous))
                 {
-                    File.Delete(chunkFilePath);
-                    throw new InvalidDataException("分片哈希验证失败");
+                    await request.Chunk.CopyToAsync(fileStream);
+                }
+
+                // 验证分片哈希（如果提供）：校验临时文件，坏数据不落到正式分片上
+                if (!string.IsNullOrEmpty(request.ChunkHash))
+                {
+                    var actualHash = await ComputeFileHashAsync(tempChunkPath);
+                    if (!string.Equals(actualHash, request.ChunkHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException("分片哈希验证失败");
+                    }
+                }
+
+                if (!File.Exists(chunkFilePath))
+                {
+                    try
+                    {
+                        // 不带 overwrite：目标已存在时抛 IOException，说明并发请求刚好写完同一个分片
+                        File.Move(tempChunkPath, chunkFilePath);
+                    }
+                    catch (IOException) when (File.Exists(chunkFilePath) || session.UploadedChunks.ContainsKey(request.ChunkIndex))
+                    {
+                        _logger.LogWarning("分片已被并发请求写入，丢弃本次副本: FileId={FileId}, ChunkIndex={ChunkIndex}", request.FileId, request.ChunkIndex);
+                    }
+                }
+            }
+            finally
+            {
+                // 成功改名后临时文件已不存在；被拒绝或丢弃时清掉自己那份
+                if (File.Exists(tempChunkPath))
+                {
+                    File.Delete(tempChunkPath);
                 }
             }
 

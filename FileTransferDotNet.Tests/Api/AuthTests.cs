@@ -71,22 +71,54 @@ public class AuthTests : IDisposable
         return client.PostAsync(url, form);
     }
 
-    [Fact]
-    public async Task AnonymousApi_IsUnauthorized()
+    [Theory]
+    [InlineData("GET", "/api/room-info?code=ABCD1234")]
+    [InlineData("GET", "/api/webrtc-room-status?code=ABCD1234")]
+    [InlineData("POST", "/api/create-room")]
+    [InlineData("POST", "/api/text/create-room")]
+    [InlineData("GET", "/api/text/room/check?code=ABCD1234")]
+    [InlineData("GET", "/api/config/file-upload")]
+    [InlineData("GET", "/api/config/room")]
+    [InlineData("GET", "/api/config/ice-servers")]
+    [InlineData("GET", "/api/files/list?roomCode=ABCD1234")]
+    [InlineData("GET", "/api/files/download/abc?roomCode=ABCD1234")]
+    [InlineData("GET", "/api/files/download-all?roomCode=ABCD1234")]
+    [InlineData("DELETE", "/api/files/delete/abc?roomCode=ABCD1234")]
+    [InlineData("POST", "/api/files/upload")]
+    [InlineData("POST", "/api/files/start-chunk-upload")]
+    [InlineData("POST", "/api/files/upload-chunk")]
+    [InlineData("GET", "/api/files/upload-status?roomCode=ABCD1234&fileId=abc")]
+    [InlineData("DELETE", "/api/files/cleanup-upload/abc?roomCode=ABCD1234")]
+    // SignalR 的 negotiate 也是端点：三处 Hub 都必须在鉴权之后，不能匿名拿到连接
+    [InlineData("POST", "/textHub/negotiate?negotiateVersion=1")]
+    [InlineData("POST", "/signalr/desktop-share/negotiate?negotiateVersion=1")]
+    [InlineData("POST", "/signalr/file-transfer/negotiate?negotiateVersion=1")]
+    public async Task AnonymousApi_EveryEndpoint_IsUnauthorized(string method, string path)
     {
         using var client = CreateClient();
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (method == "POST")
+        {
+            request.Content = new StringContent(string.Empty);
+        }
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/room-info?code=ABCD1234")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/files/download-all?roomCode=ABCD1234")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/create-room", null)).StatusCode);
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
-    public async Task AnonymousPage_RedirectsToLogin()
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/Send")]
+    [InlineData("/Receive")]
+    [InlineData("/SendText")]
+    [InlineData("/ReceiveText")]
+    [InlineData("/DesktopShare")]
+    public async Task AnonymousPage_RedirectsToLogin(string path)
     {
         using var client = CreateClient();
 
-        var response = await client.GetAsync("/");
+        var response = await client.GetAsync(path);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Contains("/Login", response.Headers.Location!.ToString());
