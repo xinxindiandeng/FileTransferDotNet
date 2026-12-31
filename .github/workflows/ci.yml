@@ -33,28 +33,29 @@ jobs:
         run: dotnet run --project FileTransferDotNet/FileTransferDotNet.csproj -c Release --no-build --no-launch-profile -- --self-test
 
       # 全链路测试：安全/边界/并发/性能/GC/线程调度 + 接口与 SignalR 集成
-      # 失败时把失败块写成注解和提交评论：Actions 日志要登录才能看，评论未登录也能从 API 读到
       - name: 运行测试
+        id: tests
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           dotnet test FileTransferDotNet.Tests/FileTransferDotNet.Tests.csproj -c Release --logger "console;verbosity=normal" 2>&1 | tee test.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            message=$(grep -E "^\s+(Failed|失败) |\[FAIL\]|Error Message|Assert\.|Expected:|Actual:|System\." test.log | head -n 40 | tr '\n' '|')
-            echo "::error::测试失败: ${message:-详见 test.log}"
+          exit ${PIPESTATUS[0]}
 
-            {
-              echo "测试失败（${{ matrix.os }}）"
-              echo '```'
-              tail -n 150 test.log
-              echo '```'
-            } > failure.md
-            gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" -F body=@"failure.md" > /dev/null || true
-          fi
-          exit "$status"
+      # Actions 日志详情要登录才能看：失败时把 test.log 推到独立分支，git 免登录可读
+      - name: 失败时发布测试日志
+        if: failure()
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p ci-log
+          cp test.log "ci-log/${{ matrix.os }}.log" 2>/dev/null || echo "test.log 未生成" > "ci-log/${{ matrix.os }}.log"
+          cd ci-log
+          git init -q -b "ci-log-${{ matrix.os }}"
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "ci log ${{ github.sha }}"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/ci-log-${{ matrix.os }}"
 
   # 三种平台的自包含单文件产物；矩阵并发跑，互不影响
   packages:
