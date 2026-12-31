@@ -89,10 +89,6 @@ public class AuthTests : IDisposable
     [InlineData("POST", "/api/files/upload-chunk")]
     [InlineData("GET", "/api/files/upload-status?roomCode=ABCD1234&fileId=abc")]
     [InlineData("DELETE", "/api/files/cleanup-upload/abc?roomCode=ABCD1234")]
-    // SignalR 的 negotiate 也是端点：三处 Hub 都必须在鉴权之后，不能匿名拿到连接
-    [InlineData("POST", "/textHub/negotiate?negotiateVersion=1")]
-    [InlineData("POST", "/signalr/desktop-share/negotiate?negotiateVersion=1")]
-    [InlineData("POST", "/signalr/file-transfer/negotiate?negotiateVersion=1")]
     public async Task AnonymousApi_EveryEndpoint_IsUnauthorized(string method, string path)
     {
         using var client = CreateClient();
@@ -105,6 +101,24 @@ public class AuthTests : IDisposable
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    // Hub 的 negotiate 不是 /api 路径，Cookie 认证用的是 302 跳登录而不是 401：
+    // 两种都算"匿名拿不到连接"，要点是不能 200 发出 connectionToken。
+    [Theory]
+    [InlineData("/textHub/negotiate?negotiateVersion=1")]
+    [InlineData("/signalr/desktop-share/negotiate?negotiateVersion=1")]
+    [InlineData("/signalr/file-transfer/negotiate?negotiateVersion=1")]
+    public async Task AnonymousHubNegotiate_DoesNotHandOutConnection(string path)
+    {
+        using var client = CreateClient();
+
+        var response = await client.PostAsync(path, new StringContent(string.Empty));
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Redirect,
+            $"匿名 negotiate 返回了 {(int)response.StatusCode}");
+        Assert.DoesNotContain("connectionToken", await response.Content.ReadAsStringAsync());
     }
 
     [Theory]
