@@ -1,4 +1,5 @@
 using FileTransferDotNet.Configuration;
+using FileTransferDotNet.Infrastructure;
 using FileTransferDotNet.Models;
 using FileTransferDotNet.Services;
 using Microsoft.AspNetCore.Http;
@@ -128,7 +129,30 @@ public class ChunkUploadServiceTests
         Assert.True(response.Success);
         Assert.Equal(1, response.UploadedChunks);
         Assert.Equal(25, response.Progress);
+        Assert.Equal(0, response.ChunkIndex);
         Assert.False(response.IsCompleted);
+    }
+
+    [Fact]
+    public async Task UploadChunk_DoesNotRewriteSessionSnapshotPerChunk()
+    {
+        using var harness = new Harness();
+        var code = TestData.NewCode();
+        var session = await harness.Service.StartUploadSessionAsync(code, "a.bin", 2 * ChunkSize, 2, ChunkSize);
+
+        await harness.Service.UploadChunkAsync(Request(code, session.FileId, "a.bin", 0, 2, TestData.Bytes(ChunkSize)));
+
+        // 上传进度以磁盘分片为准，快照只在建会话与完成时写；
+        // 否则每个分片都重写整份快照，写盘量随分片数线性放大
+        var snapshot = Path.Combine(JsonFileStore.StateRoot, "sessions", code, $"{session.FileId}.json");
+        var record = JsonFileStore.Read<UploadSessionRecord>(snapshot);
+        Assert.NotNull(record);
+        Assert.Empty(record!.UploadedChunkIndexes);
+
+        // 重启后仍能从分片目录恢复出这一片
+        var restarted = harness.NewService();
+        var status = await restarted.GetUploadStatusAsync(code, session.FileId);
+        Assert.Equal(new List<int> { 0 }, status.UploadedChunkIndexes);
     }
 
     [Fact]

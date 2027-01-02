@@ -166,7 +166,7 @@ public partial class ChunkUploadService
             ?? throw new ArgumentException("非法的文件路径");
     }
 
-    private ChunkUploadResponse CreateUploadResponse(ChunkUploadSession session)
+    private ChunkUploadResponse CreateUploadResponse(ChunkUploadSession session, int chunkIndex)
     {
         var progress = session.TotalChunks > 0 ? (double)session.UploadedChunks.Count / session.TotalChunks * 100 : 0;
         
@@ -175,7 +175,8 @@ public partial class ChunkUploadService
             Success = true,
             Message = session.IsCompleted ? "文件上传完成" : "分片上传成功",
             FileId = session.FileId,
-            ChunkIndex = session.UploadedChunks.Count > 0 ? session.UploadedChunks.Keys.Max() : 0,
+            // 直接回本次分片索引：Keys.Max() 是 O(分片数)，放进每个分片的响应里就是 O(n²)
+            ChunkIndex = chunkIndex,
             TotalChunks = session.TotalChunks,
             UploadedChunks = session.UploadedChunks.Count,
             Progress = Math.Round(progress, 2),

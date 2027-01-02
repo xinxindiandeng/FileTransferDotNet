@@ -7,6 +7,9 @@ namespace FileTransferDotNet.Infrastructure;
 /// </summary>
 public static class SafePath
 {
+    // 每次调用 GetInvalidFileNameChars 都会新建数组，上传路径上每个文件都要过一次，这里缓存一份
+    private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
+
     /// <summary>取件码允许的字符：仅字母与数字（阻止 "." "/" "\" 等路径字符）。</summary>
     public static bool IsValidCode(string? code)
     {
@@ -50,8 +53,7 @@ public static class SafePath
     {
         // 先统一分隔符：Linux 上 Path.GetFileName 不认 "\"，同一输入会得到与 Windows 不同的结果
         var baseName = Path.GetFileName((name ?? string.Empty).Replace('\\', '/'));
-        var invalid = Path.GetInvalidFileNameChars();
-        var cleaned = new string(baseName.Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray()).Trim();
+        var cleaned = new string(baseName.Where(c => !InvalidFileNameChars.Contains(c) && !char.IsControl(c)).ToArray()).Trim();
 
         if (string.IsNullOrEmpty(cleaned) || cleaned is "." or "..")
         {

@@ -12,6 +12,7 @@ using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Caching.Memory;
 // HttpOverrides 命名空间下仍有同名旧类型，显式指向 .NET 10 推荐的 System.Net.IPNetwork
 using IPNetwork = System.Net.IPNetwork;
 
@@ -126,23 +127,32 @@ builder.Services.AddRateLimiter(options =>
     static string PartitionKey(HttpContext context) =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-    options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
-        PartitionKey(context),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
+    // 框架按分区新建的限流器不会回收，每个访问过的 IP 都会常驻一个（IPv6 地址空间大，
+    // 被扫一轮就线性涨内存）。放进有滑动过期的 MemoryCache，空闲 10 分钟即释放；
+    // SizeLimit 是硬上限，满了以后新建的限流器不缓存（限流仍然生效，只是不再累计计数）。
+    var limiters = new MemoryCache(new MemoryCacheOptions { SizeLimit = 50_000 });
 
-    options.AddPolicy("create-room", context => RateLimitPartition.GetFixedWindowLimiter(
-        PartitionKey(context),
-        _ => new FixedWindowRateLimiterOptions
+    RateLimitPartition<string> PerIp(HttpContext context, string policy, int permitLimit)
+    {
+        var key = PartitionKey(context);
+        var limiter = limiters.GetOrCreate($"{policy}|{key}", entry =>
         {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
+            entry.SlidingExpiration = TimeSpan.FromMinutes(10);
+            entry.Size = 1;
+            return new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+        });
+
+        return RateLimitPartition.Get(key, _ => limiter!);
+    }
+
+    options.AddPolicy("login", context => PerIp(context, "login", 5));
+
+    options.AddPolicy("create-room", context => PerIp(context, "create-room", 10));
 });
 
 // 配置文件上传设置（从配置文件读取）

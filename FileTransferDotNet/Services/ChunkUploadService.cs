@@ -288,10 +288,14 @@ public partial class ChunkUploadService : IChunkUploadService
             }
         }
 
-        // 会话状态变化（新分片或合并完成）落盘，重启后能接着传
-        PersistSession(session);
+        // 分片进度以磁盘上的分片文件为准（重启时扫目录重建），这里只在会话完成时落盘；
+        // 每片都重写整份快照是 O(分片数) 的写放大，大文件累计要写好几 GB。
+        if (session.IsCompleted)
+        {
+            PersistSession(session);
+        }
 
-        var response = CreateUploadResponse(session);
+        var response = CreateUploadResponse(session, request.ChunkIndex);
         _logger.LogInformation("分片上传成功: FileId={FileId}, Progress={Progress}%", request.FileId, response.Progress);
         
         return response;
@@ -425,8 +429,7 @@ public partial class ChunkUploadService : IChunkUploadService
 
     /// <summary>
     /// 把会话元数据写盘。分片文件本身还在 temp/chunks 下，这里只记进度。
-    /// ponytail: 每传一个分片整份重写几 KB；同一文件并发传分片时后写可能覆盖先写，
-    /// 重启后表现为个别分片"未上传"，客户端重传即可，不会丢数据。
+    /// 只在建会话与上传完成时调用：上传过程中进度由磁盘分片兜底，每片重写会随分片数线性放大。
     /// </summary>
     private void PersistSession(ChunkUploadSession session)
     {
@@ -524,27 +527,35 @@ public partial class ChunkUploadService : IChunkUploadService
                 FinalFilePath = record.FinalFilePath
             };
 
-            foreach (var index in record.UploadedChunkIndexes)
+            // 进度以磁盘上的分片文件为准：上传过程中不再逐片重写快照，快照里的索引可能落后。
+            // 一次目录扫描是 O(分片数)，比每片写一次 O(分片数) 的快照便宜一个量级。
+            var chunkDir = GetTempDirectory(roomCode, fileId);
+            if (Directory.Exists(chunkDir))
             {
-                if (index < 0 || index >= record.TotalChunks)
+                foreach (var chunkFile in Directory.EnumerateFiles(chunkDir, "chunk_*"))
                 {
-                    continue;
-                }
+                    // 并发重传会留下 chunk_xxx.<guid>.tmp，解析不出整数索引，自然被跳过
+                    var name = Path.GetFileName(chunkFile);
+                    if (name.Length <= 6 || !int.TryParse(name.AsSpan(6), out var index) ||
+                        index < 0 || index >= record.TotalChunks)
+                    {
+                        continue;
+                    }
 
-                var chunkPath = GetChunkFilePath(roomCode, fileId, index);
-                if (!File.Exists(chunkPath))
-                {
-                    // 分片文件被清理过，索引作废，让客户端重传
-                    continue;
-                }
+                    var chunkInfo = new System.IO.FileInfo(chunkFile);
+                    session.UploadedChunks[index] = new ChunkInfo
+                    {
+                        Index = index,
+                        Size = chunkInfo.Length,
+                        FilePath = chunkFile,
+                        UploadedAt = chunkInfo.LastWriteTimeUtc
+                    };
 
-                session.UploadedChunks[index] = new ChunkInfo
-                {
-                    Index = index,
-                    Size = new System.IO.FileInfo(chunkPath).Length,
-                    FilePath = chunkPath,
-                    UploadedAt = record.LastUpdatedAt
-                };
+                    if (chunkInfo.LastWriteTimeUtc > session.LastUpdatedAt)
+                    {
+                        session.LastUpdatedAt = chunkInfo.LastWriteTimeUtc;
+                    }
+                }
             }
 
             _uploadSessions[GetSessionKey(roomCode, fileId)] = session;
